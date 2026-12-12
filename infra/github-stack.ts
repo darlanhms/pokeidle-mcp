@@ -3,8 +3,12 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import type { Construct } from 'constructs';
 
 export interface GithubProps extends StackProps {
-  /** `dono/repo` que pode fazer deploy. */
-  repositorio: string;
+  /**
+   * Prefixo do `sub` do token OIDC do repositório, como o GitHub informa em
+   * `gh api repos/<dono>/<repo>/actions/oidc/customization/sub` (`sub_claim_prefix`). Repositórios novos usam o
+   * formato imutável, com os ids numéricos (`repo:dono@id/repo@id`), que não muda se o repositório for renomeado.
+   */
+  prefixoSub: string;
 }
 
 /**
@@ -25,7 +29,7 @@ export class GithubDeployStack extends Stack {
       assumedBy: new iam.WebIdentityPrincipal(provedor.oidcProviderArn, {
         StringEquals: {
           'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-          'token.actions.githubusercontent.com:sub': `repo:${props.repositorio}:ref:refs/heads/main`,
+          'token.actions.githubusercontent.com:sub': `${props.prefixoSub}:ref:refs/heads/main`,
         },
       }),
     });
