@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fatiar, marcarLacunas } from '../src/core/wiki.ts';
+import { markGaps, splitChapters } from '../src/core/wiki.ts';
 
-const modulo = {
+const pokepedia = {
   CAPITULOS: [
     { id: 'inicio', grupo: 'basico' },
     { id: 'pvp', grupo: 'luta' },
@@ -12,66 +12,50 @@ const modulo = {
   tituloDoGrupo: (g: string) => ({ basico: 'O básico', luta: 'Luta' })[g]!,
 };
 
-const texto = [
-  '# O básico',
-  '',
-  '## Primeiros passos',
-  '',
-  'Comece pela rota 1.',
-  '',
-  '# Luta',
-  '',
-  '## PvP Ranqueado',
-  '',
-  'Até **5 pokemon**.',
-  '',
-  '### O tabuleiro',
-  '',
-  '30 casas.',
-  '',
-  '## Passivas',
-  '',
-  'Cada espécie tem uma.',
+const wikiText = [
+  '# O básico', '', '## Primeiros passos', '', 'Comece pela rota 1.', '',
+  '# Luta', '', '## PvP Ranqueado', '', 'Até **5 pokemon**.', '', '### O tabuleiro', '', '30 casas.', '',
+  '## Passivas', '', 'Cada espécie tem uma.',
 ].join('\n');
 
-test('recorta cada capítulo pelo título, sem levar o cabeçalho do grupo seguinte', () => {
-  const caps = fatiar(modulo, 'pt', texto);
-  assert.deepEqual(caps.map((c) => c.id), ['inicio', 'pvp', 'passivas']);
-  assert.equal(caps[0].texto, 'Comece pela rota 1.');
-  assert.equal(caps[1].texto, 'Até **5 pokemon**.\n\n### O tabuleiro\n\n30 casas.');
-  assert.equal(caps[1].grupo, 'Luta');
-  assert.equal(caps[2].texto, 'Cada espécie tem uma.');
+test('cuts each chapter at its title, without taking the next group header', () => {
+  const chapters = splitChapters(pokepedia, 'pt', wikiText);
+  assert.deepEqual(chapters.map((c) => c.id), ['inicio', 'pvp', 'passivas']);
+  assert.equal(chapters[0].text, 'Comece pela rota 1.');
+  assert.equal(chapters[1].text, 'Até **5 pokemon**.\n\n### O tabuleiro\n\n30 casas.');
+  assert.equal(chapters[1].group, 'Luta');
+  assert.equal(chapters[2].text, 'Cada espécie tem uma.');
 });
 
-test('falha alto se a wiki mudar de formato e um capítulo sumir do texto', () => {
-  assert.throws(() => fatiar(modulo, 'pt', texto.replace('## Passivas', '## Outra coisa')), /passivas/);
+test('fails loudly if the wiki changes format and a chapter disappears from the text', () => {
+  assert.throws(() => splitChapters(pokepedia, 'pt', wikiText.replace('## Passivas', '## Outra coisa')), /passivas/);
 });
 
-const capTipos = {
+const typesChapter = {
   id: 'tipos',
-  titulo: 'Tipos',
-  grupo: 'Luta',
-  incompleto: false,
-  texto: 'Na hunt é ×undefined.\n\n### A tabela completa\n\n| NOR | FOG |\n| --- | --- |\n\n### Depois\n\nFim.',
+  title: 'Tipos',
+  group: 'Luta',
+  incomplete: false,
+  text: 'Na hunt é ×undefined.\n\n### A tabela completa\n\n| NOR | FOG |\n| --- | --- |\n\n### Depois\n\nFim.',
 };
 
-test('sem dados do servidor, troca undefined por ? e esconde a tabela de tipos vazia', () => {
-  const c = marcarLacunas(capTipos, null);
-  assert.equal(c.incompleto, true);
-  assert.match(c.texto, /^> /);
-  assert.match(c.texto, /Na hunt é ×\?\./);
-  assert.doesNotMatch(c.texto, /\| NOR/);
-  assert.match(c.texto, /### Depois\n\nFim\./);
+test('without server data, undefined becomes ? and the empty type chart is hidden', () => {
+  const c = markGaps(typesChapter, null);
+  assert.equal(c.incomplete, true);
+  assert.match(c.text, /^> /);
+  assert.match(c.text, /Na hunt é ×\?\./);
+  assert.doesNotMatch(c.text, /\| NOR/);
+  assert.match(c.text, /### Depois\n\nFim\./);
 });
 
-test('com a tabela de tipos do servidor, a tabela fica', () => {
-  const dados = { origem: 'teste', em: 1, valores: { tabelaTipos: { FIRE: { GRASS: 2 } } } };
-  const c = marcarLacunas({ ...capTipos, texto: capTipos.texto.replace('undefined', '1,5') }, dados);
-  assert.equal(c.incompleto, false);
-  assert.match(c.texto, /\| NOR/);
+test('with the server type chart, the chart stays', () => {
+  const data = { origin: 'test', at: 1, values: { tabelaTipos: { FIRE: { GRASS: 2 } } } };
+  const c = markGaps({ ...typesChapter, text: typesChapter.text.replace('undefined', '1,5') }, data);
+  assert.equal(c.incomplete, false);
+  assert.match(c.text, /\| NOR/);
 });
 
-test('capítulo sem lacunas sai igual', () => {
-  const c = { id: 'pvp', titulo: 'PvP', grupo: 'Luta', incompleto: false, texto: 'Até 5 pokemon.' };
-  assert.equal(marcarLacunas(c, null), c);
+test('a chapter without gaps comes out unchanged', () => {
+  const c = { id: 'pvp', title: 'PvP', group: 'Luta', incomplete: false, text: 'Até 5 pokemon.' };
+  assert.equal(markGaps(c, null), c);
 });

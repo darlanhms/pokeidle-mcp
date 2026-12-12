@@ -1,5 +1,5 @@
 #!/usr/bin/env node
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { criarServidor } from '../core/servidor.ts';
+import { createServer } from '../core/server.ts';
 
-await criarServidor().connect(new StdioServerTransport());
+await createServer().connect(new StdioServerTransport());

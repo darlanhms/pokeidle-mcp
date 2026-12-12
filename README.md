@@ -3,27 +3,55 @@
 Servidor [MCP](https://modelcontextprotocol.io) com os dados do [PokeIdle](https://pokeidle.io) para qualquer
 assistente de IA que fale MCP (Claude, ChatGPT, Cursor, VS Code, Gemini CLI…).
 
-Os dados não são copiados para cá. Ele lê o **código público do próprio jogo** (a Pokepédia em `pokepedia.mjs` e as
-regras em `shared/*.mjs`), então acompanha cada atualização do jogo sozinho.
+Os dados não são copiados para cá. Ele lê o **código público do próprio jogo** (a Pokepédia em `pokepedia.mjs`, as
+regras em `shared/*.mjs` e o catálogo em `assets/creatures*.json`), então acompanha cada atualização do jogo sozinho.
+
+## Segurança: o que ele faz e o que não faz
+
+Ferramentas de terceiros para o PokeIdle já foram usadas para golpe. Este projeto foi feito para que qualquer pessoa
+consiga confirmar, lendo o código, que ele não mexe na sua conta.
+
+**Não faz:**
+
+- Não pede login, senha, e-mail, token nem cookie do jogo. Nenhuma ferramenta recebe dados de conta.
+- Não conecta no WebSocket do jogo (onde ficam conta, mercado e compras). O WebSocket fica desligado no processo.
+- Não envia nada para lugar nenhum: não existe requisição `POST`, nem para o jogo nem para terceiros.
+- Não grava nada além de um cache dos arquivos públicos do jogo (em `~/.cache/pokeidle-mcp`).
+
+**Faz:**
+
+- Baixa, com `GET`, arquivos públicos de `https://pokeidle.io`: os mesmos que o seu navegador baixa ao abrir o jogo,
+  antes de qualquer login.
+- Executa no servidor do MCP (não no seu navegador) as regras do jogo desses arquivos, para montar a wiki e as fichas
+  exatamente como o jogo monta.
+
+**Como conferir:**
+
+| Onde | O que garante |
+|---|---|
+| [`src/core/game-site.ts`](src/core/game-site.ts) | É o único arquivo que acessa a rede. Só aceita `https://pokeidle.io`, só `GET`, sem credenciais, e recusa redirecionamentos. Também trava o `fetch` e o `WebSocket` do processo inteiro, então nem o código baixado do jogo consegue falar com outro endereço. |
+| [`test/audit.test.ts`](test/audit.test.ts) | Testes que falham se qualquer outro arquivo fizer requisição, abrir socket, rodar outro processo, usar `eval`, citar outro endereço, ganhar uma dependência nova ou declarar uma ferramenta que altera algo. |
+| [`test/game-site.test.ts`](test/game-site.test.ts) | Prova que, com a trava ligada, requisições para outro host, `POST` e `WebSocket` são bloqueados. |
+| [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | Os testes rodam no GitHub a cada mudança, e o deploy só acontece se todos passarem. |
 
 ## Ferramentas
 
 | Ferramenta | O que faz |
 |---|---|
-| `wiki_capitulos` | Lista os capítulos da wiki do jogo |
-| `wiki_capitulo` | Texto completo de um capítulo (`pvp`, `passivas`, `nota`, `tipos`, `market`…) |
-| `wiki_buscar` | Procura um termo na wiki inteira e devolve trechos |
-| `especie` | Ficha de um pokémon: tipos, stats, evoluções e megas, alcance e passiva no PvP, nível de hunt, loot, golpes |
-| `especies_buscar` | Lista espécies por tipo, alcance, passiva ou nome, ordenadas por um stat, pelo total ou pelo nível de hunt |
+| `wiki_chapters` | Lista os capítulos da wiki do jogo |
+| `wiki_chapter` | Texto completo de um capítulo (`pvp`, `passivas`, `nota`, `tipos`, `market`…) |
+| `wiki_search` | Procura um termo na wiki inteira e devolve trechos |
+| `species` | Ficha de um pokémon: tipos, stats, evoluções e megas, alcance e passiva no PvP, nível de hunt, loot, golpes |
+| `species_search` | Lista espécies por tipo, alcance, passiva ou nome, ordenadas por um stat, pelo total ou pelo nível de hunt |
 
-Toda resposta diz de onde veio e de qual versão do jogo.
+Todas são só de leitura, e toda resposta diz de onde veio e de qual versão do jogo.
 
 ### O que ainda não tem
 
 Parte das regras o servidor do jogo só manda depois do login: a tabela de efetividade de tipos, a chance de shiny,
-o tamanho da equipe, preços da gema. Sem uma conta conectada, a wiki mostra "?" nesses pontos (com um aviso) e as
-fichas saem sem fraquezas. Os locais de hunt de cada espécie também vêm do servidor. Um retrato desses valores pode
-ser passado em `POKEIDLE_MCP_DADOS_SERVIDOR` (JSON `{ "em": <ms>, "valores": { ... } }`).
+o tamanho da equipe, preços da gema. Como este projeto nunca faz login, a wiki mostra "?" nesses pontos (com um aviso)
+e as fichas saem sem fraquezas. Os locais de hunt de cada espécie também vêm do servidor. Um retrato desses valores
+pode ser passado em `POKEIDLE_MCP_SERVER_DATA` (JSON `{ "at": <ms>, "values": { ... } }`).
 
 ## Instalar
 
@@ -47,8 +75,8 @@ claude mcp add --scope user pokeidle -- node "$PWD/src/transports/stdio.ts"
 { "mcpServers": { "pokeidle": { "command": "node", "args": ["/caminho/para/pokeidle-mcp/src/transports/stdio.ts"] } } }
 ```
 
-**Clientes remotos** (claude.ai no navegador e no celular, ChatGPT): rode o transporte HTTP num servidor público e
-cadastre a URL `https://<seu-host>/mcp` como conector personalizado.
+**Clientes remotos** (claude.ai no navegador e no celular, ChatGPT): cadastre a URL de um servidor HTTP como conector
+personalizado. Para rodar um:
 
 ```sh
 npm run http                      # http://127.0.0.1:3333/mcp
@@ -56,21 +84,19 @@ docker build -t pokeidle-mcp .    # ou em container: HOST=0.0.0.0, porta 3333
 docker run -p 3333:3333 pokeidle-mcp
 ```
 
-O HTTP não guarda sessão: cada pedido é independente, então dá para rodar várias cópias. Rodando em `127.0.0.1`, ele
-só aceita o Host `localhost`; atrás de um túnel, liste o domínio público em `POKEIDLE_MCP_HOSTS`.
-
-Precisa de um Node de verdade (Docker, VPS, Render, Fly, Railway…). Cloudflare Workers e parecidos não servem: o
-servidor importa o código do jogo baixado na hora, e esses ambientes só rodam código que veio no deploy.
+O HTTP não guarda sessão: cada pedido é independente. Rodando em `127.0.0.1`, ele só aceita o Host `localhost`; atrás
+de um túnel, liste o domínio público em `POKEIDLE_MCP_HOSTS`. Precisa de Node de verdade: Cloudflare Workers e
+parecidos não servem, porque só rodam código que veio no deploy.
 
 ## Deploy na AWS (Lambda)
 
-O jeito hospedado é uma função Lambda com Function URL, criada pelo CDK em `infra/` e publicada pelo GitHub Actions
-a cada push na `main` (`.github/workflows/deploy.yml`). Fica dentro do free tier do Lambda.
+O jeito hospedado é uma função Lambda com Function URL, criada pelo CDK em `infra/` e publicada pelo GitHub Actions a
+cada push na `main`. Fica dentro do free tier do Lambda.
 
-- **Endpoint:** `<UrlBase>/mcp/<token>`. O token mora no SSM (`/pokeidle-mcp/token`); qualquer outro caminho é 404.
+- **Endpoint:** `<BaseUrl>mcp/<token>`. O token mora no SSM (`/pokeidle-mcp/token`); qualquer outro caminho é 404.
 - **Teto de custo:** no máximo 2 execuções simultâneas; o excedente recebe 429 e não é cobrado.
 - **Disjuntor:** mais de 3000 chamadas em 5 minutos zera a concorrência da função (ela para de responder). Para
-  religar: `aws lambda put-function-concurrency --function-name <NomeDaFuncao> --reserved-concurrent-executions 2`.
+  religar: `aws lambda put-function-concurrency --function-name <FunctionName> --reserved-concurrent-executions 2`.
 - **Aquecimento:** a cada 5 minutos a função é chamada para manter o jogo baixado e o catálogo montado.
 - **Avisos:** com a variável `ALERT_EMAIL` no repositório, o disjuntor e um orçamento de US$ 1/mês do Lambda mandam
   e-mail (a inscrição precisa ser confirmada pelo link que chega).
@@ -90,15 +116,13 @@ gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn>
    reescrevendo os caminhos para funcionarem no disco. Uma versão nova do jogo baixa tudo de novo numa pasta nova.
 3. Importa no Node. A wiki converte HTML em markdown com `document`, que aqui é o [linkedom](https://github.com/WebReflection/linkedom).
 4. O catálogo de espécies o jogo monta dentro do `app.js`, juntando os `creatures*.json` com vários ajustes de
-   `shared/`. Essa função é recortada do `app.js` da versão atual (com [acorn](https://github.com/acornjs/acorn)) e
-   rodada aqui com os mesmos imports, então sai igual à do jogo.
-
-Os trechos da wiki que dependem da conta logada (texto da loja, bolas) saem genéricos.
+   `shared/`. Só essa função é recortada do `app.js` da versão atual (com [acorn](https://github.com/acornjs/acorn)) e
+   rodada aqui com os mesmos imports. Nada mais do `app.js` (tela, login, socket) é executado.
 
 ## Desenvolvimento
 
 ```sh
-npm test               # unitários, sem rede
+npm test               # unitários e auditoria, sem rede
 ONLINE=1 npm test      # inclui o teste contra o pokeidle.io de verdade
 npm run typecheck
 ```

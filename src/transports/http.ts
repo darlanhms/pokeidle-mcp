@@ -1,35 +1,34 @@
 #!/usr/bin/env node
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer as createHttpServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { criarContexto, criarServidor } from '../core/servidor.ts';
-import type { Contexto } from '../core/ferramentas.ts';
+import { createContext, createServer } from '../core/server.ts';
+import type { ToolContext } from '../core/tools.ts';
 
-const LIMITE_CORPO = 1024 * 1024;
+const MAX_BODY_BYTES = 1024 * 1024;
 
-export interface OpcoesHttp {
-  porta: number;
+export interface HttpOptions {
+  port: number;
   host: string;
-  ctx?: Contexto;
-  /** Valores de Host aceitos além de localhost, para quando um túnel ou proxy público aponta para cá. */
-  hostsPermitidos?: string[];
+  ctx?: ToolContext;
+  /** Host header values accepted besides localhost, for when a tunnel or public proxy points here. */
+  allowedHosts?: string[];
 }
 
 /**
- * MCP por Streamable HTTP, sem sessão: cada POST em /mcp ganha um servidor e um transporte próprios, e só os
- * caches (catálogo, wiki) são compartilhados. Assim qualquer cliente remoto (claude.ai, ChatGPT…) funciona sem
- * o servidor guardar estado entre pedidos, e dá para rodar várias cópias atrás de um balanceador.
+ * MCP over Streamable HTTP without sessions: every POST to /mcp gets its own server and transport, and only the
+ * caches (catalog, wiki) are shared. Any remote client works without the server keeping state between requests.
  */
-export function iniciarHttp({ porta, host, ctx = criarContexto(), hostsPermitidos = [] }: OpcoesHttp): Promise<Server> {
-  const local = host === '127.0.0.1' || host === 'localhost' || host === '::1';
-  let portaReal = porta;
-  const http = createServer(async (req, res) => {
-    const caminho = new URL(req.url ?? '/', 'http://x').pathname;
-    if (caminho === '/' && req.method === 'GET') {
-      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end('pokeidle-mcp: o endpoint MCP é /mcp\n');
+export function startHttp({ port, host, ctx = createContext(), allowedHosts = [] }: HttpOptions): Promise<Server> {
+  const isLocal = host === '127.0.0.1' || host === 'localhost' || host === '::1';
+  let boundPort = port;
+  const http = createHttpServer(async (req, res) => {
+    const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+    if (path === '/' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end('pokeidle-mcp: the MCP endpoint is /mcp\n');
       return;
     }
-    if (caminho !== '/mcp') {
+    if (path !== '/mcp') {
       res.writeHead(404).end();
       return;
     }
@@ -37,77 +36,75 @@ export function iniciarHttp({ porta, host, ctx = criarContexto(), hostsPermitido
       res.writeHead(405, { allow: 'POST' }).end();
       return;
     }
-    let corpo: unknown;
+    let body: unknown;
     try {
-      corpo = JSON.parse(await lerCorpo(req));
+      body = JSON.parse(await readBody(req));
     } catch (e) {
       res.writeHead(400, { 'content-type': 'application/json' }).end(
-        JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: e instanceof Error ? e.message : 'JSON inválido' } }),
+        JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: e instanceof Error ? e.message : 'Invalid JSON' } }),
       );
       return;
     }
-    const servidor = criarServidor(ctx);
-    const transporte = new StreamableHTTPServerTransport({
+    const server = createServer(ctx);
+    const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
-      // Rodando só na máquina, uma página aberta no navegador não pode usar DNS rebinding para chegar aqui.
-      ...(local
-        ? { enableDnsRebindingProtection: true, allowedHosts: [`127.0.0.1:${portaReal}`, `localhost:${portaReal}`, ...hostsPermitidos] }
-        : {}),
+      // Bound to the local machine only: a web page open in the browser must not reach it through DNS rebinding.
+      ...(isLocal ? { enableDnsRebindingProtection: true, allowedHosts: [`127.0.0.1:${boundPort}`, `localhost:${boundPort}`, ...allowedHosts] } : {}),
     });
     res.on('close', () => {
-      void transporte.close();
-      void servidor.close();
+      void transport.close();
+      void server.close();
     });
     try {
-      await servidor.connect(transporte);
-      await transporte.handleRequest(req, res, corpo);
+      await server.connect(transport);
+      await transport.handleRequest(req, res, body);
     } catch (e) {
       if (!res.headersSent) {
         res.writeHead(500, { 'content-type': 'application/json' }).end(
-          JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: e instanceof Error ? e.message : 'erro interno' } }),
+          JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: e instanceof Error ? e.message : 'Internal error' } }),
         );
       }
     }
   });
   return new Promise((resolve, reject) => {
     http.once('error', reject);
-    http.listen(porta, host, () => {
-      portaReal = (http.address() as AddressInfo).port;
+    http.listen(port, host, () => {
+      boundPort = (http.address() as AddressInfo).port;
       resolve(http);
     });
   });
 }
 
-function lerCorpo(req: IncomingMessage): Promise<string> {
+function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
-    let tamanho = 0;
-    const partes: Buffer[] = [];
-    req.on('data', (p: Buffer) => {
-      tamanho += p.length;
-      if (tamanho > LIMITE_CORPO) {
-        reject(new Error('Pedido grande demais'));
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new Error('Request body too large'));
         req.destroy();
         return;
       }
-      partes.push(p);
+      chunks.push(chunk);
     });
-    req.on('end', () => resolve(Buffer.concat(partes).toString('utf8')));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
 }
 
 if (import.meta.main) {
-  const porta = Number(process.env.PORT) || 3333;
+  const port = Number(process.env.PORT) || 3333;
   const host = process.env.HOST ?? '127.0.0.1';
-  const hostsPermitidos = (process.env.POKEIDLE_MCP_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean);
-  const ctx = criarContexto();
-  await iniciarHttp({ porta, host, hostsPermitidos, ctx });
-  console.log(`pokeidle-mcp ouvindo em http://${host}:${porta}/mcp`);
-  // Baixar o jogo e montar o catálogo leva alguns segundos; feito já na subida, o primeiro cliente não espera.
-  const inicio = Date.now();
-  Promise.all([ctx.wiki.carregar('pt'), ctx.especies.buscar({ limite: 1 })]).then(
-    () => console.log(`dados do jogo prontos em ${Date.now() - inicio} ms`),
-    (e: unknown) => console.error('falha ao pré-carregar os dados do jogo:', e),
+  const allowedHosts = (process.env.POKEIDLE_MCP_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean);
+  const ctx = createContext();
+  await startHttp({ port, host, allowedHosts, ctx });
+  console.log(`pokeidle-mcp listening on http://${host}:${port}/mcp`);
+  // Downloading the game and building the catalog takes a few seconds; doing it at startup spares the first client.
+  const startedAt = Date.now();
+  Promise.all([ctx.wiki.load('pt'), ctx.species.search({ limit: 1 })]).then(
+    () => console.log(`game data ready in ${Date.now() - startedAt} ms`),
+    (e: unknown) => console.error('failed to preload game data:', e),
   );
 }

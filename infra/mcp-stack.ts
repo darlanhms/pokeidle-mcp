@@ -3,8 +3,8 @@ import * as budgets from 'aws-cdk-lib/aws-budgets';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as events from 'aws-cdk-lib/aws-events';
-import * as iam from 'aws-cdk-lib/aws-iam';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
@@ -13,43 +13,43 @@ import * as subs from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 
-export const PARAMETRO_TOKEN = '/pokeidle-mcp/token';
+export const TOKEN_PARAMETER = '/pokeidle-mcp/token';
 
-export interface PokeidleMcpProps extends StackProps {
-  /** Recebe o aviso do disjuntor e do orçamento. Sem ele, os dois continuam funcionando, só que calados. */
-  emailAlertas?: string;
+export interface McpStackProps extends StackProps {
+  /** Receives the kill switch and budget notices. Without it both still work, just silently. */
+  alertEmail?: string;
 }
 
-export class PokeidleMcpStack extends Stack {
-  constructor(scope: Construct, id: string, props: PokeidleMcpProps = {}) {
+export class McpStack extends Stack {
+  constructor(scope: Construct, id: string, props: McpStackProps = {}) {
     super(scope, id, props);
 
-    const raiz = new URL('..', import.meta.url).pathname;
-    const comum = {
+    const root = new URL('..', import.meta.url).pathname;
+    const shared = {
       runtime: lambda.Runtime.NODEJS_24_X,
       architecture: lambda.Architecture.ARM_64,
-      depsLockFilePath: `${raiz}package-lock.json`,
-      projectRoot: raiz,
+      depsLockFilePath: `${root}package-lock.json`,
+      projectRoot: root,
       bundling: {
         format: OutputFormat.ESM,
         target: 'node24',
         sourceMap: true,
         mainFields: ['module', 'main'],
-        // Dependências CommonJS dentro de um bundle ESM ainda chamam `require`.
+        // CommonJS dependencies inside an ESM bundle still call `require`.
         banner: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
       },
     };
 
     const mcp = new NodejsFunction(this, 'Mcp', {
-      ...comum,
-      entry: `${raiz}src/transports/lambda.ts`,
+      ...shared,
+      entry: `${root}src/transports/lambda.ts`,
       handler: 'handler',
       memorySize: 1024,
       timeout: Duration.seconds(30),
-      // Teto de custo: no máximo 2 execuções ao mesmo tempo; o excedente leva 429 e não é cobrado.
+      // Cost ceiling: at most 2 concurrent executions; the rest get 429 and are not billed.
       reservedConcurrentExecutions: 2,
       environment: {
-        POKEIDLE_MCP_TOKEN: ssm.StringParameter.valueForStringParameter(this, PARAMETRO_TOKEN),
+        POKEIDLE_MCP_TOKEN: ssm.StringParameter.valueForStringParameter(this, TOKEN_PARAMETER),
         POKEIDLE_MCP_CACHE: '/tmp/pokeidle-mcp',
         NODE_OPTIONS: '--enable-source-maps',
       },
@@ -57,37 +57,37 @@ export class PokeidleMcpStack extends Stack {
     });
     const url = mcp.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
 
-    new events.Rule(this, 'Aquecer', {
+    new events.Rule(this, 'WarmUp', {
       schedule: events.Schedule.rate(Duration.minutes(5)),
       targets: [new targets.LambdaFunction(mcp)],
     });
 
-    const alertas = new sns.Topic(this, 'Alertas');
-    if (props.emailAlertas) alertas.addSubscription(new subs.EmailSubscription(props.emailAlertas));
+    const alerts = new sns.Topic(this, 'Alerts');
+    if (props.alertEmail) alerts.addSubscription(new subs.EmailSubscription(props.alertEmail));
 
-    const desligar = new NodejsFunction(this, 'Desligar', {
-      ...comum,
-      entry: `${raiz}infra/desligar.ts`,
+    const killSwitch = new NodejsFunction(this, 'KillSwitch', {
+      ...shared,
+      entry: `${root}infra/kill-switch.ts`,
       handler: 'handler',
       timeout: Duration.seconds(10),
-      environment: { FUNCAO_MCP: mcp.functionName },
-      logGroup: new logs.LogGroup(this, 'DesligarLogs', { retention: logs.RetentionDays.ONE_WEEK }),
+      environment: { MCP_FUNCTION_NAME: mcp.functionName },
+      logGroup: new logs.LogGroup(this, 'KillSwitchLogs', { retention: logs.RetentionDays.ONE_WEEK }),
     });
-    desligar.addToRolePolicy(new iam.PolicyStatement({ actions: ['lambda:PutFunctionConcurrency'], resources: [mcp.functionArn] }));
-    alertas.addSubscription(new subs.LambdaSubscription(desligar));
+    killSwitch.addToRolePolicy(new iam.PolicyStatement({ actions: ['lambda:PutFunctionConcurrency'], resources: [mcp.functionArn] }));
+    alerts.addSubscription(new subs.LambdaSubscription(killSwitch));
 
-    // Uso normal são dezenas de chamadas por hora; 3000 em 5 minutos (10/s sem parar) só é abuso.
-    new cloudwatch.Alarm(this, 'ExcessoDeChamadas', {
+    // Normal use is dozens of calls per hour; 3000 in 5 minutes (10/s nonstop) can only be abuse.
+    new cloudwatch.Alarm(this, 'TooManyInvocations', {
       metric: mcp.metricInvocations({ period: Duration.minutes(5), statistic: 'Sum' }),
       threshold: 3000,
       evaluationPeriods: 1,
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
-      alarmDescription: 'Chamadas demais no pokeidle-mcp: o disjuntor zerou a concorrência da função',
-    }).addAlarmAction(new cwActions.SnsAction(alertas));
+      alarmDescription: 'Too many calls to pokeidle-mcp: the kill switch set the function concurrency to zero',
+    }).addAlarmAction(new cwActions.SnsAction(alerts));
 
-    if (props.emailAlertas) {
-      new budgets.CfnBudget(this, 'Orcamento', {
+    if (props.alertEmail) {
+      new budgets.CfnBudget(this, 'Budget', {
         budget: {
           budgetName: 'pokeidle-mcp-lambda',
           budgetType: 'COST',
@@ -98,13 +98,13 @@ export class PokeidleMcpStack extends Stack {
         notificationsWithSubscribers: [
           {
             notification: { notificationType: 'ACTUAL', comparisonOperator: 'GREATER_THAN', threshold: 100, thresholdType: 'PERCENTAGE' },
-            subscribers: [{ subscriptionType: 'EMAIL', address: props.emailAlertas }],
+            subscribers: [{ subscriptionType: 'EMAIL', address: props.alertEmail }],
           },
         ],
       });
     }
 
-    new CfnOutput(this, 'UrlBase', { value: url.url, description: `Some /mcp/<token> ao fim; o token está no SSM em ${PARAMETRO_TOKEN}` });
-    new CfnOutput(this, 'NomeDaFuncao', { value: mcp.functionName });
+    new CfnOutput(this, 'BaseUrl', { value: url.url, description: `Append mcp/<token>; the token is in SSM at ${TOKEN_PARAMETER}` });
+    new CfnOutput(this, 'FunctionName', { value: mcp.functionName });
   }
 }

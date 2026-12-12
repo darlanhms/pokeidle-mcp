@@ -1,7 +1,7 @@
 {
   "name": "pokeidle-mcp",
   "version": "0.1.0",
-  "description": "Servidor MCP com os dados do PokeIdle lidos direto do c\u00f3digo p\u00fablico do jogo",
+  "description": "MCP server with PokeIdle game data, read straight from the game's public code",
   "type": "module",
   "license": "MIT",
   "engines": {

@@ -1,59 +1,59 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LambdaFunctionURLEvent, LambdaFunctionURLResult, ScheduledEvent } from 'aws-lambda';
+import type { ToolContext } from '../src/core/tools.ts';
+import { createHandler } from '../src/transports/lambda.ts';
 
-type Resposta = Exclude<LambdaFunctionURLResult, string>;
-import type { Contexto } from '../src/core/ferramentas.ts';
-import { criarHandler } from '../src/transports/lambda.ts';
+type Response = Exclude<LambdaFunctionURLResult, string>;
 
 const TOKEN = 'abcdefghijklmnop1234';
-let aquecimentos = 0;
+let warmUps = 0;
 const ctx = {
   wiki: {
-    carregar: async () => {
-      aquecimentos++;
-      return { versao: '9.9.9', idioma: 'pt', dadosDoServidor: null, capitulos: [{ id: 'pvp', titulo: 'PvP', grupo: 'Luta', texto: 'x', incompleto: false }] };
+    load: async () => {
+      warmUps++;
+      return { version: '9.9.9', language: 'pt', serverData: null, chapters: [{ id: 'pvp', title: 'PvP', group: 'Luta', text: 'x', incomplete: false }] };
     },
   },
-  especies: { buscar: async () => ({ versao: '9.9.9', total: 0, fichas: [] }) },
-} as unknown as Contexto;
-const handler = criarHandler(TOKEN, ctx);
+  species: { search: async () => ({ version: '9.9.9', total: 0, sheets: [] }) },
+} as unknown as ToolContext;
+const handler = createHandler(TOKEN, ctx);
 
-function pedido(caminho: string, corpo: unknown, metodo = 'POST'): LambdaFunctionURLEvent {
+function event(path: string, body: unknown, method = 'POST'): LambdaFunctionURLEvent {
   return {
-    rawPath: caminho,
-    body: typeof corpo === 'string' ? corpo : JSON.stringify(corpo),
+    rawPath: path,
+    body: typeof body === 'string' ? body : JSON.stringify(body),
     isBase64Encoded: false,
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-    requestContext: { domainName: 'x.lambda-url.us-east-2.on.aws', http: { method: metodo } },
+    requestContext: { domainName: 'x.lambda-url.us-east-2.on.aws', http: { method } },
   } as unknown as LambdaFunctionURLEvent;
 }
 
-const chamar = async (e: LambdaFunctionURLEvent) => (await handler(e)) as Resposta;
+const call = async (e: LambdaFunctionURLEvent) => (await handler(e)) as Response;
 
-test('com o token no caminho, responde MCP', async () => {
-  const r = await chamar(pedido(`/mcp/${TOKEN}`, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'wiki_capitulos', arguments: {} } }));
+test('with the token in the path, it answers MCP', async () => {
+  const r = await call(event(`/mcp/${TOKEN}`, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'wiki_chapters', arguments: {} } }));
   assert.equal(r.statusCode, 200);
   assert.match(JSON.parse(r.body!).result.content[0].text, /- pvp: PvP/);
 });
 
-test('sem o token, ou com outro, é 404 sem chegar no MCP', async () => {
-  assert.equal((await chamar(pedido('/mcp', {}))).statusCode, 404);
-  assert.equal((await chamar(pedido('/mcp/outro-token-qualquer', {}))).statusCode, 404);
-  assert.equal((await chamar(pedido('/', {}))).statusCode, 404);
+test('without the token, or with another one, it is a 404 that never reaches MCP', async () => {
+  assert.equal((await call(event('/mcp', {}))).statusCode, 404);
+  assert.equal((await call(event('/mcp/some-other-token-value', {}))).statusCode, 404);
+  assert.equal((await call(event('/', {}))).statusCode, 404);
 });
 
-test('só POST e JSON válido', async () => {
-  assert.equal((await chamar(pedido(`/mcp/${TOKEN}`, '', 'GET'))).statusCode, 405);
-  assert.equal((await chamar(pedido(`/mcp/${TOKEN}`, '{'))).statusCode, 400);
+test('only POST and valid JSON', async () => {
+  assert.equal((await call(event(`/mcp/${TOKEN}`, '', 'GET'))).statusCode, 405);
+  assert.equal((await call(event(`/mcp/${TOKEN}`, '{'))).statusCode, 400);
 });
 
-test('o agendamento só aquece, sem HTTP', async () => {
-  const antes = aquecimentos;
+test('the schedule only warms up, without HTTP', async () => {
+  const before = warmUps;
   assert.equal(await handler({ source: 'aws.events' } as ScheduledEvent), undefined);
-  assert.equal(aquecimentos, antes + 1);
+  assert.equal(warmUps, before + 1);
 });
 
-test('token curto demais é recusado na subida', () => {
-  assert.throws(() => criarHandler('curto', ctx), /16 caracteres/);
+test('a token that is too short is refused at startup', () => {
+  assert.throws(() => createHandler('short', ctx), /16 characters/);
 });

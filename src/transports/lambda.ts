@@ -1,71 +1,67 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { LambdaFunctionURLEvent, LambdaFunctionURLResult, ScheduledEvent } from 'aws-lambda';
-import type { Contexto } from '../core/ferramentas.ts';
-import { criarContexto, criarServidor } from '../core/servidor.ts';
+import { createContext, createServer } from '../core/server.ts';
+import type { ToolContext } from '../core/tools.ts';
 
-const LIMITE_CORPO = 1024 * 1024;
+const MAX_BODY_BYTES = 1024 * 1024;
 
 /**
- * Só `/mcp/<token>` responde. A Function URL é pública e os clientes remotos (claude.ai, ChatGPT) não mandam
- * cabeçalho de autenticação próprio; com o token no caminho, quem não tem o link inteiro recebe 404 e nada
- * mais é executado.
+ * Only `/mcp/<token>` answers. The Function URL is public and remote clients (claude.ai, ChatGPT) cannot send an
+ * auth header of their own; with the token in the path, whoever lacks the full link gets a 404 and nothing else
+ * runs. Nothing from the request is logged.
  */
-export function criarHandler(token: string, ctx: Contexto = criarContexto()) {
-  if (token.length < 16) throw new Error('POKEIDLE_MCP_TOKEN precisa de pelo menos 16 caracteres');
-  const caminhoMcp = `/mcp/${token}`;
+export function createHandler(token: string, ctx: ToolContext = createContext()) {
+  if (token.length < 16) throw new Error('POKEIDLE_MCP_TOKEN must have at least 16 characters');
+  const mcpPath = `/mcp/${token}`;
 
-  const aquecer = () => Promise.all([ctx.wiki.carregar('pt'), ctx.especies.buscar({ limite: 1 })]);
+  const warmUp = () => Promise.all([ctx.wiki.load('pt'), ctx.species.search({ limit: 1 })]);
 
-  return async (evento: LambdaFunctionURLEvent | ScheduledEvent): Promise<LambdaFunctionURLResult | void> => {
-    // O agendamento de aquecimento chama direto, sem HTTP: deixa catálogo e wiki prontos no /tmp e na memória.
-    if ('source' in evento && evento.source === 'aws.events') {
-      await aquecer();
+  return async (event: LambdaFunctionURLEvent | ScheduledEvent): Promise<LambdaFunctionURLResult | void> => {
+    // The warm-up schedule invokes directly, without HTTP: it keeps the catalog and wiki ready in /tmp and memory.
+    if ('source' in event && event.source === 'aws.events') {
+      await warmUp();
       return;
     }
-    const pedido = evento as LambdaFunctionURLEvent;
-    if (pedido.rawPath !== caminhoMcp) return { statusCode: 404 };
-    if (pedido.requestContext.http.method !== 'POST') return { statusCode: 405, headers: { allow: 'POST' } };
+    const request = event as LambdaFunctionURLEvent;
+    if (request.rawPath !== mcpPath) return { statusCode: 404 };
+    if (request.requestContext.http.method !== 'POST') return { statusCode: 405, headers: { allow: 'POST' } };
 
-    const corpoTexto = pedido.body ? (pedido.isBase64Encoded ? Buffer.from(pedido.body, 'base64').toString('utf8') : pedido.body) : '';
-    if (corpoTexto.length > LIMITE_CORPO) return { statusCode: 413 };
-    let corpo: unknown;
+    const rawBody = request.body ? (request.isBase64Encoded ? Buffer.from(request.body, 'base64').toString('utf8') : request.body) : '';
+    if (rawBody.length > MAX_BODY_BYTES) return { statusCode: 413 };
+    let body: unknown;
     try {
-      corpo = JSON.parse(corpoTexto);
+      body = JSON.parse(rawBody);
     } catch {
-      return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON inválido' } });
+      return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Invalid JSON' } });
     }
 
-    const servidor = criarServidor(ctx);
-    const transporte = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    const server = createServer(ctx);
+    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     try {
-      await servidor.connect(transporte);
-      const resposta = await transporte.handleRequest(
-        new Request(`https://${pedido.requestContext.domainName}${pedido.rawPath}`, {
+      await server.connect(transport);
+      const response = await transport.handleRequest(
+        new Request(`https://${request.requestContext.domainName}${request.rawPath}`, {
           method: 'POST',
-          headers: new Headers(Object.entries(pedido.headers ?? {}).filter((par): par is [string, string] => par[1] !== undefined)),
-          body: corpoTexto,
+          headers: new Headers(Object.entries(request.headers ?? {}).filter((pair): pair is [string, string] => pair[1] !== undefined)),
+          body: rawBody,
         }),
-        { parsedBody: corpo },
+        { parsedBody: body },
       );
-      return {
-        statusCode: resposta.status,
-        headers: Object.fromEntries(resposta.headers.entries()),
-        body: await resposta.text(),
-      };
+      return { statusCode: response.status, headers: Object.fromEntries(response.headers.entries()), body: await response.text() };
     } finally {
-      await transporte.close();
-      await servidor.close();
+      await transport.close();
+      await server.close();
     }
   };
 }
 
-function json(statusCode: number, corpo: unknown): LambdaFunctionURLResult {
-  return { statusCode, headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) };
+function json(statusCode: number, body: unknown): LambdaFunctionURLResult {
+  return { statusCode, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
 }
 
-let handlerPronto: ReturnType<typeof criarHandler> | null = null;
+let ready: ReturnType<typeof createHandler> | null = null;
 
-export const handler = (evento: LambdaFunctionURLEvent | ScheduledEvent) => {
-  handlerPronto ??= criarHandler(process.env.POKEIDLE_MCP_TOKEN ?? '');
-  return handlerPronto(evento);
+export const handler = (event: LambdaFunctionURLEvent | ScheduledEvent) => {
+  ready ??= createHandler(process.env.POKEIDLE_MCP_TOKEN ?? '');
+  return ready(event);
 };
