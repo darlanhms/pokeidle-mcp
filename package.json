@@ -12,6 +12,7 @@
   },
   "scripts": {
     "stdio": "node src/transports/stdio.ts",
+    "http": "node src/transports/http.ts",
     "test": "node --test 'test/**/*.test.ts'",
     "typecheck": "tsc"
   },
