@@ -16,6 +16,8 @@ import type { Construct } from 'constructs';
 export const TOKEN_PARAMETER = '/pokeidle-mcp/token';
 
 export interface McpStackProps extends StackProps {
+  /** Key of the public URL published in the README (`infra/public-access.json`); rotating it retires the old URL. */
+  publicKey?: string;
   /** Receives the kill switch and budget notices. Without it both still work, just silently. */
   alertEmail?: string;
 }
@@ -50,6 +52,7 @@ export class McpStack extends Stack {
       reservedConcurrentExecutions: 2,
       environment: {
         POKEIDLE_MCP_TOKEN: ssm.StringParameter.valueForStringParameter(this, TOKEN_PARAMETER),
+        POKEIDLE_MCP_PUBLIC_KEY: props.publicKey ?? '',
         POKEIDLE_MCP_CACHE: '/tmp/pokeidle-mcp',
         NODE_OPTIONS: '--enable-source-maps',
       },
@@ -104,7 +107,7 @@ export class McpStack extends Stack {
       });
     }
 
-    new CfnOutput(this, 'BaseUrl', { value: url.url, description: `Append mcp/<token>; the token is in SSM at ${TOKEN_PARAMETER}` });
+    new CfnOutput(this, 'BaseUrl', { value: url.url, description: `Append mcp/<key>: the public key or the private token in SSM at ${TOKEN_PARAMETER}` });
     new CfnOutput(this, 'FunctionName', { value: mcp.functionName });
   }
 }

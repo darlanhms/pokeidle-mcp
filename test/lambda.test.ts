@@ -7,6 +7,7 @@ import { createHandler } from '../src/transports/lambda.ts';
 type Response = Exclude<LambdaFunctionURLResult, string>;
 
 const TOKEN = 'abcdefghijklmnop1234';
+const PUBLIC_KEY = 'public0123456789abcd';
 let warmUps = 0;
 const ctx = {
   wiki: {
@@ -17,7 +18,7 @@ const ctx = {
   },
   species: { search: async () => ({ version: '9.9.9', total: 0, sheets: [] }) },
 } as unknown as ToolContext;
-const handler = createHandler(TOKEN, ctx);
+const handler = createHandler([TOKEN, PUBLIC_KEY], ctx);
 
 function event(path: string, body: unknown, method = 'POST'): LambdaFunctionURLEvent {
   return {
@@ -37,6 +38,11 @@ test('with the token in the path, it answers MCP', async () => {
   assert.match(JSON.parse(r.body!).result.content[0].text, /- pvp: PvP/);
 });
 
+test('the public key answers too', async () => {
+  const r = await call(event(`/mcp/${PUBLIC_KEY}`, { jsonrpc: '2.0', id: 1, method: 'tools/list' }));
+  assert.equal(r.statusCode, 200);
+});
+
 test('without the token, or with another one, it is a 404 that never reaches MCP', async () => {
   assert.equal((await call(event('/mcp', {}))).statusCode, 404);
   assert.equal((await call(event('/mcp/some-other-token-value', {}))).statusCode, 404);
@@ -54,6 +60,7 @@ test('the schedule only warms up, without HTTP', async () => {
   assert.equal(warmUps, before + 1);
 });
 
-test('a token that is too short is refused at startup', () => {
-  assert.throws(() => createHandler('short', ctx), /16 characters/);
+test('keys that are too short, or no key at all, are refused at startup', () => {
+  assert.throws(() => createHandler([TOKEN, 'short'], ctx), /16 characters/);
+  assert.throws(() => createHandler(['', ''], ctx), /At least one/);
 });

@@ -6,13 +6,16 @@ import type { ToolContext } from '../core/tools.ts';
 const MAX_BODY_BYTES = 1024 * 1024;
 
 /**
- * Only `/mcp/<token>` answers. The Function URL is public and remote clients (claude.ai, ChatGPT) cannot send an
- * auth header of their own; with the token in the path, whoever lacks the full link gets a 404 and nothing else
- * runs. Nothing from the request is logged.
+ * Only `/mcp/<key>` answers, for each accepted key. Remote clients (claude.ai, ChatGPT) cannot send an auth header
+ * of their own, so the key travels in the path. There is a private key and a public one published in the README;
+ * if the public URL gets abused, rotating that key retires it without touching the private one. Any other path is a
+ * 404 and nothing else runs. Nothing from the request is logged.
  */
-export function createHandler(token: string, ctx: ToolContext = createContext()) {
-  if (token.length < 16) throw new Error('POKEIDLE_MCP_TOKEN must have at least 16 characters');
-  const mcpPath = `/mcp/${token}`;
+export function createHandler(keys: string[], ctx: ToolContext = createContext()) {
+  const accepted = keys.filter(Boolean);
+  if (!accepted.length) throw new Error('At least one access key is required');
+  for (const key of accepted) if (key.length < 16) throw new Error('Access keys must have at least 16 characters');
+  const mcpPaths = new Set(accepted.map((key) => `/mcp/${key}`));
 
   const warmUp = () => Promise.all([ctx.wiki.load('pt'), ctx.species.search({ limit: 1 })]);
 
@@ -23,7 +26,7 @@ export function createHandler(token: string, ctx: ToolContext = createContext())
       return;
     }
     const request = event as LambdaFunctionURLEvent;
-    if (request.rawPath !== mcpPath) return { statusCode: 404 };
+    if (!mcpPaths.has(request.rawPath)) return { statusCode: 404 };
     if (request.requestContext.http.method !== 'POST') return { statusCode: 405, headers: { allow: 'POST' } };
 
     const rawBody = request.body ? (request.isBase64Encoded ? Buffer.from(request.body, 'base64').toString('utf8') : request.body) : '';
@@ -62,6 +65,6 @@ function json(statusCode: number, body: unknown): LambdaFunctionURLResult {
 let ready: ReturnType<typeof createHandler> | null = null;
 
 export const handler = (event: LambdaFunctionURLEvent | ScheduledEvent) => {
-  ready ??= createHandler(process.env.POKEIDLE_MCP_TOKEN ?? '');
+  ready ??= createHandler([process.env.POKEIDLE_MCP_TOKEN ?? '', process.env.POKEIDLE_MCP_PUBLIC_KEY ?? '']);
   return ready(event);
 };

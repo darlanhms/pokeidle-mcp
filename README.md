@@ -6,6 +6,30 @@ assistente de IA que fale MCP (Claude, ChatGPT, Cursor, VS Code, Gemini CLI…).
 Os dados não são copiados para cá. Ele lê o **código público do próprio jogo** (a Pokepédia em `pokepedia.mjs`, as
 regras em `shared/*.mjs` e o catálogo em `assets/creatures*.json`), então acompanha cada atualização do jogo sozinho.
 
+## Usar sem instalar nada
+
+Cadastre esta URL como conector MCP personalizado no seu assistente:
+
+```
+https://dz74tych5jqj5hhyztwdz4wwm40xdctc.lambda-url.us-east-2.on.aws/mcp/6c05841214de3043a8cadafe
+```
+
+- **claude.ai** (navegador, app e celular): Configurações → Conectores → Adicionar conector personalizado → cole a
+  URL. Não precisa de autenticação.
+- **ChatGPT**: Configurações → Apps e conectores → Avançado → ative o modo desenvolvedor → Criar → cole a URL, sem
+  autenticação.
+- **Claude Code**: `claude mcp add --transport http pokeidle <URL>`
+
+Depois é só perguntar, por exemplo: "monta um time de PvP com pokémon de alcance 3 ou mais" ou "o Lucario é bom pra
+hunt?".
+
+É gratuito e sem garantia: se a URL for abusada, o servidor se desliga sozinho e a URL pode ser trocada. A nova
+sempre estará aqui no README.
+
+**A versão hospedada é este código, sem mudanças.** Ela só é publicada pelo
+[pipeline público](https://github.com/darlanhms/pokeidle-mcp/actions) do GitHub, a partir da branch `main` deste
+repositório: em cada execução dá para ver qual commit foi para o ar. O servidor não registra o conteúdo das perguntas.
+
 ## Segurança: o que ele faz e o que não faz
 
 Ferramentas de terceiros para o PokeIdle já foram usadas para golpe. Este projeto foi feito para que qualquer pessoa
@@ -93,7 +117,9 @@ parecidos não servem, porque só rodam código que veio no deploy.
 O jeito hospedado é uma função Lambda com Function URL, criada pelo CDK em `infra/` e publicada pelo GitHub Actions a
 cada push na `main`. Fica dentro do free tier do Lambda.
 
-- **Endpoint:** `<BaseUrl>mcp/<token>`. O token mora no SSM (`/pokeidle-mcp/token`); qualquer outro caminho é 404.
+- **Endpoints:** `<BaseUrl>mcp/<chave>`. A chave pública fica em `infra/public-access.json` (é a URL do README);
+  a privada, no SSM (`/pokeidle-mcp/token`). Qualquer outro caminho é 404. Para aposentar a URL pública, troque a
+  chave no JSON e no README num commit só; o pipeline publica.
 - **Teto de custo:** no máximo 2 execuções simultâneas; o excedente recebe 429 e não é cobrado.
 - **Disjuntor:** mais de 3000 chamadas em 5 minutos zera a concorrência da função (ela para de responder). Para
   religar: `aws lambda put-function-concurrency --function-name <FunctionName> --reserved-concurrent-executions 2`.
