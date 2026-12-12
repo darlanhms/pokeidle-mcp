@@ -101,6 +101,13 @@ if (import.meta.main) {
   const porta = Number(process.env.PORT) || 3333;
   const host = process.env.HOST ?? '127.0.0.1';
   const hostsPermitidos = (process.env.POKEIDLE_MCP_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean);
-  await iniciarHttp({ porta, host, hostsPermitidos });
+  const ctx = criarContexto();
+  await iniciarHttp({ porta, host, hostsPermitidos, ctx });
   console.log(`pokeidle-mcp ouvindo em http://${host}:${porta}/mcp`);
+  // Baixar o jogo e montar o catálogo leva alguns segundos; feito já na subida, o primeiro cliente não espera.
+  const inicio = Date.now();
+  Promise.all([ctx.wiki.carregar('pt'), ctx.especies.buscar({ limite: 1 })]).then(
+    () => console.log(`dados do jogo prontos em ${Date.now() - inicio} ms`),
+    (e: unknown) => console.error('falha ao pré-carregar os dados do jogo:', e),
+  );
 }
