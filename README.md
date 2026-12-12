@@ -26,37 +26,7 @@ hunt?".
 É gratuito e sem garantia: se a URL for abusada, o servidor se desliga sozinho e a URL pode ser trocada. A nova
 sempre estará aqui no README.
 
-**A versão hospedada é este código, sem mudanças.** Ela só é publicada pelo
-[pipeline público](https://github.com/darlanhms/pokeidle-mcp/actions) do GitHub, a partir da branch `main` deste
-repositório: em cada execução dá para ver qual commit foi para o ar. O servidor não registra o conteúdo das perguntas.
-
-## Segurança: o que ele faz e o que não faz
-
-Ferramentas de terceiros para o PokeIdle já foram usadas para golpe. Este projeto foi feito para que qualquer pessoa
-consiga confirmar, lendo o código, que ele não mexe na sua conta.
-
-**Não faz:**
-
-- Não pede login, senha, e-mail, token nem cookie do jogo. Nenhuma ferramenta recebe dados de conta.
-- Não conecta no WebSocket do jogo (onde ficam conta, mercado e compras). O WebSocket fica desligado no processo.
-- Não envia nada para lugar nenhum: não existe requisição `POST`, nem para o jogo nem para terceiros.
-- Não grava nada além de um cache dos arquivos públicos do jogo (em `~/.cache/pokeidle-mcp`).
-
-**Faz:**
-
-- Baixa, com `GET`, arquivos públicos de `https://pokeidle.io`: os mesmos que o seu navegador baixa ao abrir o jogo,
-  antes de qualquer login.
-- Executa no servidor do MCP (não no seu navegador) as regras do jogo desses arquivos, para montar a wiki e as fichas
-  exatamente como o jogo monta.
-
-**Como conferir:**
-
-| Onde | O que garante |
-|---|---|
-| [`src/core/game-site.ts`](src/core/game-site.ts) | É o único arquivo que acessa a rede. Só aceita `https://pokeidle.io`, só `GET`, sem credenciais, e recusa redirecionamentos. Também trava o `fetch` e o `WebSocket` do processo inteiro, então nem o código baixado do jogo consegue falar com outro endereço. |
-| [`test/audit.test.ts`](test/audit.test.ts) | Testes que falham se qualquer outro arquivo fizer requisição, abrir socket, rodar outro processo, usar `eval`, citar outro endereço, ganhar uma dependência nova ou declarar uma ferramenta que altera algo. |
-| [`test/game-site.test.ts`](test/game-site.test.ts) | Prova que, com a trava ligada, requisições para outro host, `POST` e `WebSocket` são bloqueados. |
-| [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | Os testes rodam no GitHub a cada mudança, e o deploy só acontece se todos passarem. |
+O código é aberto e dá para conferir o que ele acessa: veja [Segurança](#segurança-o-que-ele-faz-e-o-que-não-faz).
 
 ## Ferramentas
 
@@ -112,6 +82,47 @@ O HTTP não guarda sessão: cada pedido é independente. Rodando em `127.0.0.1`,
 de um túnel, liste o domínio público em `POKEIDLE_MCP_HOSTS`. Precisa de Node de verdade: Cloudflare Workers e
 parecidos não servem, porque só rodam código que veio no deploy.
 
+## Segurança: o que ele faz e o que não faz
+
+Dá para confirmar lendo o código que este projeto não mexe na sua conta do jogo.
+
+**Não faz:**
+
+- Não pede login, senha, e-mail, token nem cookie do jogo. Nenhuma ferramenta recebe dados de conta.
+- Não conecta no WebSocket do jogo (onde ficam conta, mercado e compras). O WebSocket fica desligado no processo.
+- Não envia nada para lugar nenhum: não existe requisição `POST`, nem para o jogo nem para terceiros.
+- Não grava nada além de um cache dos arquivos públicos do jogo (em `~/.cache/pokeidle-mcp`).
+
+**Faz:**
+
+- Baixa, com `GET`, arquivos públicos de `https://pokeidle.io`: os mesmos que o seu navegador baixa ao abrir o jogo,
+  antes de qualquer login.
+- Executa no servidor do MCP (não no seu navegador) as regras do jogo desses arquivos, para montar a wiki e as fichas
+  exatamente como o jogo monta.
+
+**Como conferir:**
+
+| Onde | O que garante |
+|---|---|
+| [`src/core/game-site.ts`](src/core/game-site.ts) | É o único arquivo que acessa a rede. Só aceita `https://pokeidle.io`, só `GET`, sem credenciais, e recusa redirecionamentos. Também trava o `fetch` e o `WebSocket` do processo inteiro, então nem o código baixado do jogo consegue falar com outro endereço. |
+| [`test/audit.test.ts`](test/audit.test.ts) | Testes que falham se qualquer outro arquivo fizer requisição, abrir socket, rodar outro processo, usar `eval`, citar outro endereço, ganhar uma dependência nova ou declarar uma ferramenta que altera algo. |
+| [`test/game-site.test.ts`](test/game-site.test.ts) | Prova que, com a trava ligada, requisições para outro host, `POST` e `WebSocket` são bloqueados. |
+| [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | Os testes rodam no GitHub a cada mudança, e o deploy só acontece se todos passarem. |
+
+**A versão hospedada é este código, sem mudanças.** Ela só é publicada pelo
+[pipeline público](https://github.com/darlanhms/pokeidle-mcp/actions) do GitHub, a partir da branch `main` deste
+repositório: em cada execução dá para ver qual commit foi para o ar. O servidor não registra o conteúdo das perguntas.
+
+## Como funciona
+
+1. Lê a versão do jogo em `pokeidle.io/app` (e relê a cada 10 minutos).
+2. Baixa o módulo pedido e todos os imports dele para `~/.cache/pokeidle-mcp/<versão>/` (ou `$POKEIDLE_MCP_CACHE`),
+   reescrevendo os caminhos para funcionarem no disco. Uma versão nova do jogo baixa tudo de novo numa pasta nova.
+3. Importa no Node. A wiki converte HTML em markdown com `document`, que aqui é o [linkedom](https://github.com/WebReflection/linkedom).
+4. O catálogo de espécies o jogo monta dentro do `app.js`, juntando os `creatures*.json` com vários ajustes de
+   `shared/`. Só essa função é recortada do `app.js` da versão atual (com [acorn](https://github.com/acornjs/acorn)) e
+   rodada aqui com os mesmos imports. Nada mais do `app.js` (tela, login, socket) é executado.
+
 ## Deploy na AWS (Lambda)
 
 O jeito hospedado é uma função Lambda com Function URL, criada pelo CDK em `infra/` e publicada pelo GitHub Actions a
@@ -134,16 +145,6 @@ aws ssm put-parameter --name /pokeidle-mcp/token --type String --value "$(openss
 npx cdk deploy PokeidleMcpGithub          # provedor OIDC do GitHub + role do pipeline
 gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn>
 ```
-
-## Como funciona
-
-1. Lê a versão do jogo em `pokeidle.io/app` (e relê a cada 10 minutos).
-2. Baixa o módulo pedido e todos os imports dele para `~/.cache/pokeidle-mcp/<versão>/` (ou `$POKEIDLE_MCP_CACHE`),
-   reescrevendo os caminhos para funcionarem no disco. Uma versão nova do jogo baixa tudo de novo numa pasta nova.
-3. Importa no Node. A wiki converte HTML em markdown com `document`, que aqui é o [linkedom](https://github.com/WebReflection/linkedom).
-4. O catálogo de espécies o jogo monta dentro do `app.js`, juntando os `creatures*.json` com vários ajustes de
-   `shared/`. Só essa função é recortada do `app.js` da versão atual (com [acorn](https://github.com/acornjs/acorn)) e
-   rodada aqui com os mesmos imports. Nada mais do `app.js` (tela, login, socket) é executado.
 
 ## Desenvolvimento
 
