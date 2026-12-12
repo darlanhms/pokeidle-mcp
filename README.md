@@ -8,9 +8,10 @@ regras em `shared/*.mjs` e o catálogo em `assets/creatures*.json`), então acom
 
 ## Instalar no Claude Desktop (recomendado)
 
-1. Baixe [`pokeidle-mcp.mcpb`](https://github.com/darlanhms/pokeidle-mcp/releases/latest/download/pokeidle-mcp.mcpb).
-2. No Claude Desktop, abra **Configurações → Extensões** e arraste o arquivo para essa tela (ou use **Configurações
-   avançadas → Instalar extensão…** e escolha o arquivo). Confirme a instalação. Não precisa instalar mais nada.
+1. Baixe [`pokeidle-mcp-plugin.zip`](https://github.com/darlanhms/pokeidle-mcp/releases/latest/download/pokeidle-mcp-plugin.zip).
+2. No Claude Desktop, abra **Configurações → Plugins → Enviar um plugin**, escolha o arquivo e confirme. Não precisa
+   instalar mais nada. Em versões antigas do Claude Desktop, que ainda têm **Configurações → Extensões**, instale o
+   [`pokeidle-mcp.mcpb`](https://github.com/darlanhms/pokeidle-mcp/releases/latest/download/pokeidle-mcp.mcpb) por lá.
 3. Se você usa o [PokeIdle Deck](https://github.com/darlanhms/pokeidleDeck), reabra o deck e entre no jogo: a busca no
    Mercado ao vivo (`market_search`) passa a funcionar.
 
@@ -191,10 +192,10 @@ gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn>
 npm test               # unitários e auditoria, sem rede
 ONLINE=1 npm test      # inclui o teste contra o pokeidle.io de verdade
 npm run typecheck
-npm run build:mcpb     # gera dist/pokeidle-mcp.mcpb
+npm run build:mcpb     # gera dist/pokeidle-mcp.mcpb e dist/pokeidle-mcp-plugin.zip
 ```
 
 Para publicar uma versão da extensão: suba a versão no `package.json` e crie a tag `v<versão>`; o workflow
-`release.yml` roda os testes e anexa o `.mcpb` ao release.
+`release.yml` roda os testes e anexa o `.mcpb` e o plugin `.zip` ao release.
 
 O código roda direto em TypeScript pelo Node (sem build), então use só sintaxe que o Node consegue apagar.

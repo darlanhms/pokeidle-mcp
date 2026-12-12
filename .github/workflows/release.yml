@@ -25,4 +25,4 @@ jobs:
       - name: Publish the Claude Desktop extension
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/pokeidle-mcp.mcpb --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/pokeidle-mcp.mcpb dist/pokeidle-mcp-plugin.zip --title "$GITHUB_REF_NAME" --generate-notes

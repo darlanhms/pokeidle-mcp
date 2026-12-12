@@ -5,7 +5,9 @@ import pkg from '../package.json' with { type: 'json' };
 
 /**
  * Builds the Claude Desktop extension (dist/pokeidle-mcp.mcpb): the stdio server bundled into one JavaScript file,
- * which Claude Desktop runs with its own Node, so users install nothing else.
+ * which Claude Desktop runs with its own Node, so users install nothing else. It also wraps it in a Claude plugin
+ * (dist/pokeidle-mcp-plugin.zip), because newer Claude Desktop versions install local servers through Settings →
+ * Plugins, whose upload takes a .zip whose plugin.json points `mcpServers` at the bundled .mcpb.
  */
 const root = new URL('..', import.meta.url).pathname;
 const stage = `${root}build/mcpb/`;
@@ -78,3 +80,28 @@ const mcpb = `${root}node_modules/.bin/mcpb`;
 execFileSync(mcpb, ['validate', `${stage}manifest.json`], { stdio: 'inherit' });
 execFileSync(mcpb, ['pack', stage, output], { stdio: 'inherit' });
 console.log(`Built ${output}`);
+
+const pluginStage = `${root}build/plugin/`;
+const pluginOutput = `${root}dist/pokeidle-mcp-plugin.zip`;
+await rm(pluginStage, { recursive: true, force: true });
+await rm(pluginOutput, { force: true });
+await mkdir(`${pluginStage}.claude-plugin`, { recursive: true });
+await copyFile(output, `${pluginStage}pokeidle-mcp.mcpb`);
+const plugin = {
+  name: 'pokeidle',
+  version: pkg.version,
+  description: manifest.description,
+  author: { name: manifest.author.name, url: manifest.author.url },
+  homepage: manifest.homepage,
+  repository: manifest.repository.url,
+  license: manifest.license,
+  keywords: manifest.keywords,
+  icon: '.claude-plugin/icon.png',
+  // Everything the server reaches: the public game site, and the PokeIdle Deck on this computer.
+  network: { hosts: ['pokeidle.io', '127.0.0.1'] },
+  mcpServers: './pokeidle-mcp.mcpb',
+};
+await copyFile(`${root}assets/icon.png`, `${pluginStage}.claude-plugin/icon.png`);
+await writeFile(`${pluginStage}.claude-plugin/plugin.json`, `${JSON.stringify(plugin, null, 2)}\n`);
+execFileSync('zip', ['-r', '-X', pluginOutput, '.claude-plugin', 'pokeidle-mcp.mcpb'], { cwd: pluginStage, stdio: 'inherit' });
+console.log(`Built ${pluginOutput}`);
