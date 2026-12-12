@@ -9,7 +9,8 @@ regras em `shared/*.mjs` e o catálogo em `assets/creatures*.json`), então acom
 ## Instalar no Claude Desktop (recomendado)
 
 1. Baixe [`pokeidle-mcp.mcpb`](https://github.com/darlanhms/pokeidle-mcp/releases/latest/download/pokeidle-mcp.mcpb).
-2. Abra o arquivo (dois cliques) e confirme a instalação no Claude Desktop. Não precisa instalar mais nada.
+2. No Claude Desktop, abra **Configurações → Extensões** e arraste o arquivo para essa tela (ou use **Configurações
+   avançadas → Instalar extensão…** e escolha o arquivo). Confirme a instalação. Não precisa instalar mais nada.
 3. Se você usa o [PokeIdle Deck](https://github.com/darlanhms/pokeidleDeck), reabra o deck e entre no jogo: a busca no
    Mercado ao vivo (`market_search`) passa a funcionar.
 
