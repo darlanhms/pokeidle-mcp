@@ -4,6 +4,9 @@
  * Every request goes to the public game site, is a plain GET without cookies or credentials, and refuses
  * redirects (so it can never be bounced to another host). `installNetworkGuard` also locks the process-wide
  * `fetch` and `WebSocket`, so code downloaded from the game and executed here cannot reach anywhere else either.
+ *
+ * The one exception is `getFromDeck`: a GET to the PokeIdle Deck running on this same machine (127.0.0.1), only
+ * when its bridge was enabled by the user. It is not reachable through the guarded global `fetch`.
  */
 
 export const GAME_ORIGIN = 'https://pokeidle.io';
@@ -47,4 +50,15 @@ export function installNetworkGuard(): void {
       throw new BlockedRequestError('WebSocket is disabled in pokeidle-mcp');
     }
   } as unknown as typeof WebSocket;
+}
+
+export async function getFromDeck(port: number, path: string, token: string, fetchImpl: FetchLike = originalFetch): Promise<Response> {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new BlockedRequestError(`Invalid deck port: ${port}`);
+  if (!path.startsWith('/')) throw new BlockedRequestError(`Invalid deck path: ${path}`);
+  return fetchImpl(`http://127.0.0.1:${port}${path}`, {
+    method: 'GET',
+    redirect: 'error',
+    credentials: 'omit',
+    headers: { authorization: `Bearer ${token}`, 'user-agent': USER_AGENT },
+  });
 }

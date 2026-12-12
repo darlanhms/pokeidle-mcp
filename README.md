@@ -40,12 +40,15 @@ O código é aberto e dá para conferir o que ele acessa: veja [Segurança](#seg
 
 Todas são só de leitura, e toda resposta diz de onde veio e de qual versão do jogo.
 
-### O que ainda não tem
+### O que depende do servidor do jogo
 
 Parte das regras o servidor do jogo só manda depois do login: a tabela de efetividade de tipos, a chance de shiny,
-o tamanho da equipe, preços da gema. Como este projeto nunca faz login, a wiki mostra "?" nesses pontos (com um aviso)
-e as fichas saem sem fraquezas. Os locais de hunt de cada espécie também vêm do servidor. Um retrato desses valores
-pode ser passado em `POKEIDLE_MCP_SERVER_DATA` (JSON `{ "at": <ms>, "values": { ... } }`).
+o tamanho da equipe, os locais de hunt, preços da gema. Este projeto nunca faz login, então:
+
+- **A tabela de tipos** fica copiada no repositório ([`data/type-chart.json`](data/type-chart.json)), porque é igual
+  para todo mundo. É com ela que as fichas mostram fraquezas, inclusive na URL pública.
+- **O resto** só aparece rodando o MCP local junto do [PokeIdle Deck](https://github.com/darlanhms/pokeidleDeck)
+  (veja abaixo). Sem ele, a wiki mostra "?" nesses pontos, com um aviso.
 
 ## Instalar
 
@@ -82,6 +85,22 @@ O HTTP não guarda sessão: cada pedido é independente. Rodando em `127.0.0.1`,
 de um túnel, liste o domínio público em `POKEIDLE_MCP_HOSTS`. Precisa de Node de verdade: Cloudflare Workers e
 parecidos não servem, porque só rodam código que veio no deploy.
 
+## Com o PokeIdle Deck (só local)
+
+O MCP local pode ler do [PokeIdle Deck](https://github.com/darlanhms/pokeidleDeck) aberto na mesma máquina as regras
+que o servidor manda para a sua conta logada. Nada disso existe na URL pública.
+
+1. Rode `npm run enable-deck-bridge`. Ele cria o arquivo `mcp-bridge.json` na pasta de dados do deck, com uma porta e
+   um token. O deck não tem botão para isso: a ponte só existe para quem rodar esse comando.
+2. Reabra o deck e entre no jogo.
+3. Pronto: o MCP local acha o deck sozinho.
+
+A ponte do deck só escuta em `127.0.0.1`, só responde `GET` com o token, recusa pedidos vindos de páginas da web e só
+entrega uma lista fixa de campos de regra do jogo. Nick, ouro, itens, equipe e chat ficam de fora.
+
+Para atualizar a tabela de tipos do repositório depois de uma mudança no jogo: `npm run sync-type-chart`, confira o
+diff e faça o commit.
+
 ## Segurança: o que ele faz e o que não faz
 
 Dá para confirmar lendo o código que este projeto não mexe na sua conta do jogo.
@@ -91,6 +110,8 @@ Dá para confirmar lendo o código que este projeto não mexe na sua conta do jo
 - Não pede login, senha, e-mail, token nem cookie do jogo. Nenhuma ferramenta recebe dados de conta.
 - Não conecta no WebSocket do jogo (onde ficam conta, mercado e compras). O WebSocket fica desligado no processo.
 - Não envia nada para lugar nenhum: não existe requisição `POST`, nem para o jogo nem para terceiros.
+- Fora o site do jogo, só fala com o PokeIdle Deck **na sua própria máquina** (`127.0.0.1`), e só se você ligou a
+  ponte dele (veja acima). A versão hospedada nunca fala com o deck.
 - Não grava nada além de um cache dos arquivos públicos do jogo (em `~/.cache/pokeidle-mcp`).
 
 **Faz:**
@@ -104,7 +125,7 @@ Dá para confirmar lendo o código que este projeto não mexe na sua conta do jo
 
 | Onde | O que garante |
 |---|---|
-| [`src/core/game-site.ts`](src/core/game-site.ts) | É o único arquivo que acessa a rede. Só aceita `https://pokeidle.io`, só `GET`, sem credenciais, e recusa redirecionamentos. Também trava o `fetch` e o `WebSocket` do processo inteiro, então nem o código baixado do jogo consegue falar com outro endereço. |
+| [`src/core/game-site.ts`](src/core/game-site.ts) | É o único arquivo que acessa a rede. Só aceita `https://pokeidle.io` (e o deck em `127.0.0.1`), só `GET`, sem credenciais, e recusa redirecionamentos. Também trava o `fetch` e o `WebSocket` do processo inteiro, então nem o código baixado do jogo consegue falar com outro endereço. |
 | [`test/audit.test.ts`](test/audit.test.ts) | Testes que falham se qualquer outro arquivo fizer requisição, abrir socket, rodar outro processo, usar `eval`, citar outro endereço, ganhar uma dependência nova ou declarar uma ferramenta que altera algo. |
 | [`test/game-site.test.ts`](test/game-site.test.ts) | Prova que, com a trava ligada, requisições para outro host, `POST` e `WebSocket` são bloqueados. |
 | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | Os testes rodam no GitHub a cada mudança, e o deploy só acontece se todos passarem. |

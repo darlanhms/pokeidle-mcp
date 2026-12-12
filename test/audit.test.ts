@@ -49,6 +49,8 @@ test('the only addresses in the code are the game site, this repository and the 
     /^https:\/\/github\.com\/darlanhms\/pokeidle-mcp$/,
     /^http:\/\/localhost$/,
     /^http:\/\/\$\{host\}:\$\{port\}\/mcp$/,
+    // The PokeIdle Deck on this same machine, only through getFromDeck in game-site.ts.
+    /^http:\/\/127\.0\.0\.1:\$\{port\}\$\{path\}$/,
     // The Lambda rebuilds the URL of the request it received; nothing is sent there.
     /^https:\/\/\$\{request\.requestContext\.domainName\}\$\{request\.rawPath\}$/,
   ];
