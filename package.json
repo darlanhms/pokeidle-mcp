@@ -17,7 +17,8 @@
     "typecheck": "tsc",
     "cdk": "cdk",
     "enable-deck-bridge": "node scripts/enable-deck-bridge.ts",
-    "sync-type-chart": "node scripts/sync-type-chart.ts"
+    "sync-type-chart": "node scripts/sync-type-chart.ts",
+    "build:mcpb": "node scripts/build-mcpb.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -26,6 +27,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
     "@aws-sdk/client-lambda": "^3.1189.0",
     "@types/aws-lambda": "^8.10.165",
     "@types/node": "^26.6.12",

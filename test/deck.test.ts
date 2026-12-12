@@ -3,7 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { DeckBridge, DeckServerData, readBridgeConfig } from '../src/core/deck.ts';
+import { DeckBridge, DeckServerData, enableBridge, readBridgeConfig } from '../src/core/deck.ts';
+import { stat } from 'node:fs/promises';
 import type { FetchLike } from '../src/core/game-site.ts';
 import { firstAvailable, noServerData } from '../src/core/server-data.ts';
 
@@ -46,4 +47,17 @@ test('firstAvailable falls back to the next source', async () => {
   const chart = { get: async () => ({ origin: 'repo', at: 1, values: { tabelaTipos: {} } }) };
   assert.equal((await firstAvailable(noServerData, chart).get())?.origin, 'repo');
   assert.equal(await firstAvailable(noServerData).get(), null);
+});
+
+test('enabling the bridge creates a private config once, and never without the deck installed', async () => {
+  assert.equal(await enableBridge(join(tmpdir(), 'no-deck-here-' + Date.now())), 'deck-not-installed');
+  const dir = await mkdtemp(join(tmpdir(), 'deck-'));
+  dirs.push(dir);
+  assert.equal(await enableBridge(dir), 'enabled');
+  const config = await readBridgeConfig(dir);
+  assert.equal(config?.port, 47615);
+  assert.match(config!.token, /^[0-9a-f]{48}$/);
+  assert.equal((await stat(join(dir, 'mcp-bridge.json'))).mode & 0o777, 0o600);
+  assert.equal(await enableBridge(dir), 'already-enabled');
+  assert.deepEqual(await readBridgeConfig(dir), config);
 });

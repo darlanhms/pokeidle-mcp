@@ -6,6 +6,16 @@ assistente de IA que fale MCP (Claude, ChatGPT, Cursor, VS Code, Gemini CLI…).
 Os dados não são copiados para cá. Ele lê o **código público do próprio jogo** (a Pokepédia em `pokepedia.mjs`, as
 regras em `shared/*.mjs` e o catálogo em `assets/creatures*.json`), então acompanha cada atualização do jogo sozinho.
 
+## Instalar no Claude Desktop (recomendado)
+
+1. Baixe [`pokeidle-mcp.mcpb`](https://github.com/darlanhms/pokeidle-mcp/releases/latest/download/pokeidle-mcp.mcpb).
+2. Abra o arquivo (dois cliques) e confirme a instalação no Claude Desktop. Não precisa instalar mais nada.
+3. Se você usa o [PokeIdle Deck](https://github.com/darlanhms/pokeidleDeck), reabra o deck e entre no jogo: a busca no
+   Mercado ao vivo (`market_search`) passa a funcionar.
+
+A opção "Connect to the PokeIdle Deck", nas configurações da extensão, vem ligada. Desligada, a extensão não mexe no
+deck.
+
 ## Usar sem instalar nada
 
 Cadastre esta URL como conector MCP personalizado no seu assistente:
@@ -92,9 +102,10 @@ O MCP local pode ler do [PokeIdle Deck](https://github.com/darlanhms/pokeidleDec
 que o servidor manda para a sua conta logada e o **Mercado ao vivo** (`market_search`). Nada disso existe na URL
 pública.
 
-1. Rode `npm run enable-deck-bridge`. Ele cria o arquivo `mcp-bridge.json` na pasta de dados do deck, com uma porta e
-   um token. O deck não tem botão para isso: a ponte só existe para quem rodar esse comando.
-2. Reabra o deck e entre no jogo.
+1. Ligue a ponte: a extensão do Claude Desktop faz isso sozinha (opção "Connect to the PokeIdle Deck"); rodando pelo
+   código, use `npm run enable-deck-bridge`. Os dois criam o arquivo `mcp-bridge.json` na pasta de dados do deck, com
+   uma porta e um token. O deck não tem botão para isso: a ponte só existe para quem instalou o MCP.
+2. Reabra o deck (uma versão com a ponte do MCP) e entre no jogo.
 3. Pronto: o MCP local acha o deck sozinho.
 
 A ponte do deck só escuta em `127.0.0.1`, só responde `GET` com o token e recusa pedidos vindos de páginas da web.
@@ -117,7 +128,8 @@ Dá para confirmar lendo o código que este projeto não mexe na sua conta do jo
 - Não envia nada para lugar nenhum: não existe requisição `POST`, nem para o jogo nem para terceiros.
 - Fora o site do jogo, só fala com o PokeIdle Deck **na sua própria máquina** (`127.0.0.1`), e só se você ligou a
   ponte dele (veja acima). A versão hospedada nunca fala com o deck.
-- Não grava nada além de um cache dos arquivos públicos do jogo (em `~/.cache/pokeidle-mcp`).
+- Não grava nada além de um cache dos arquivos públicos do jogo (em `~/.cache/pokeidle-mcp`) e, se você usa o deck, o
+  arquivo que liga a ponte dele (`mcp-bridge.json`, na pasta do deck).
 
 **Faz:**
 
@@ -178,6 +190,10 @@ gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn>
 npm test               # unitários e auditoria, sem rede
 ONLINE=1 npm test      # inclui o teste contra o pokeidle.io de verdade
 npm run typecheck
+npm run build:mcpb     # gera dist/pokeidle-mcp.mcpb
 ```
+
+Para publicar uma versão da extensão: suba a versão no `package.json` e crie a tag `v<versão>`; o workflow
+`release.yml` roda os testes e anexa o `.mcpb` ao release.
 
 O código roda direto em TypeScript pelo Node (sem build), então use só sintaxe que o Node consegue apagar.

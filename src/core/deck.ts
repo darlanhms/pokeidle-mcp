@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { getFromDeck, type FetchLike } from './game-site.ts';
@@ -29,6 +30,25 @@ export async function readBridgeConfig(dir = deckDataDir()): Promise<BridgeConfi
   }
 }
 
+export type EnableResult = 'enabled' | 'already-enabled' | 'deck-not-installed';
+
+/**
+ * Turns on the deck's local bridge by creating its config file (port + random token). The deck has no UI for this
+ * on purpose: only people who install pokeidle-mcp and keep "Connect to the PokeIdle Deck" on get the bridge. The
+ * deck picks it up the next time it starts.
+ */
+export async function enableBridge(dir = deckDataDir()): Promise<EnableResult> {
+  try {
+    await access(dir);
+  } catch {
+    return 'deck-not-installed';
+  }
+  if (await readBridgeConfig(dir)) return 'already-enabled';
+  const config: BridgeConfig = { port: DEFAULT_BRIDGE_PORT, token: randomBytes(24).toString('hex') };
+  await writeFile(join(dir, BRIDGE_FILE), `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  return 'enabled';
+}
+
 /** Read-only client for the deck bridge on 127.0.0.1 (see `src-tauri/src/mcp_bridge.rs` in the deck repository). */
 export class DeckBridge {
   private readonly config: BridgeConfig;
@@ -44,7 +64,7 @@ export class DeckBridge {
     try {
       response = await getFromDeck(this.config.port, path, this.config.token, this.fetchImpl);
     } catch {
-      throw new Error('The PokeIdle Deck is not reachable: is it open, with the MCP bridge enabled?');
+      throw new Error('The PokeIdle Deck is not reachable. Open it (or restart it if pokeidle-mcp was just installed) and log in to the game.');
     }
     const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
     if (!response.ok) throw new Error(`Deck answered ${response.status}: ${body?.error ?? 'no details'}`);
