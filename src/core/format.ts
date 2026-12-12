@@ -1,3 +1,4 @@
+import type { MarketListing } from './market.ts';
 import type { SpeciesSheet } from './species.ts';
 
 export function sheetToText(s: SpeciesSheet): string {
@@ -45,4 +46,10 @@ export function sheetToLine(s: SpeciesSheet): string {
   const passive = s.pvp.passive ? ` · passive ${s.pvp.passive.name}` : '';
   const st = s.stats;
   return `- ${s.name} (#${s.pokeId}) ${s.types.join('/')} · total ${st.total} (HP ${st.hp}/ATK ${st.atk}/DEF ${st.def}/SPA ${st.spAtk}/SPD ${st.spDef}/SPE ${st.speed}) · range ${s.pvp.range}${passive} · hunt lv ${s.pve.huntLevel ?? '?'}`;
+}
+
+export function listingToLine(l: MarketListing): string {
+  const ivs = l.ivs ? ` · IVs ${['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'].map((k) => l.ivs![k] ?? '?').join('/')} (${l.ivTotal ?? '?'})` : '';
+  const pvp = l.pvpRange != null ? ` · PvP range ${l.pvpRange}${l.pvpPassive ? `, passive ${l.pvpPassive}` : ''}` : '';
+  return `- ${l.pokemon}${l.shiny ? ' ✨' : ''} · ${l.price.toLocaleString('en-US')} ${l.currency} · grade ${l.grade ?? '?'} · P${l.potential ?? '?'} · lv ${l.level ?? '?'}${ivs} · power ${l.power ?? '?'} · ${l.types.join('/')}${pvp} · listing #${l.listingId}`;
 }

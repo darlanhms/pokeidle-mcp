@@ -37,6 +37,7 @@ O código é aberto e dá para conferir o que ele acessa: veja [Segurança](#seg
 | `wiki_search` | Procura um termo na wiki inteira e devolve trechos |
 | `species` | Ficha de um pokémon: tipos, stats, evoluções e megas, alcance e passiva no PvP, nível de hunt, loot, golpes |
 | `species_search` | Lista espécies por tipo, alcance, passiva ou nome, ordenadas por um stat, pelo total ou pelo nível de hunt |
+| `market_search` | **Só local, com o PokeIdle Deck.** Pokémon à venda agora no Mercado, com preço, nota, potência, nível, IVs, poder e o alcance/passiva da espécie no PvP. Filtra por nome, tipo, moeda, nota, potência, nível, preço e shiny |
 
 Todas são só de leitura, e toda resposta diz de onde veio e de qual versão do jogo.
 
@@ -88,15 +89,19 @@ parecidos não servem, porque só rodam código que veio no deploy.
 ## Com o PokeIdle Deck (só local)
 
 O MCP local pode ler do [PokeIdle Deck](https://github.com/darlanhms/pokeidleDeck) aberto na mesma máquina as regras
-que o servidor manda para a sua conta logada. Nada disso existe na URL pública.
+que o servidor manda para a sua conta logada e o **Mercado ao vivo** (`market_search`). Nada disso existe na URL
+pública.
 
 1. Rode `npm run enable-deck-bridge`. Ele cria o arquivo `mcp-bridge.json` na pasta de dados do deck, com uma porta e
    um token. O deck não tem botão para isso: a ponte só existe para quem rodar esse comando.
 2. Reabra o deck e entre no jogo.
 3. Pronto: o MCP local acha o deck sozinho.
 
-A ponte do deck só escuta em `127.0.0.1`, só responde `GET` com o token, recusa pedidos vindos de páginas da web e só
-entrega uma lista fixa de campos de regra do jogo. Nick, ouro, itens, equipe e chat ficam de fora.
+A ponte do deck só escuta em `127.0.0.1`, só responde `GET` com o token e recusa pedidos vindos de páginas da web.
+Ela entrega uma lista fixa de campos de regra do jogo (nick, ouro, itens, equipe e chat ficam de fora) e, para o
+Mercado, manda pela conta aberta no deck só o mesmo pedido de listagem que a tela do Mercado manda, no máximo um a cada
+5 segundos, como o jogo. Comprar, vender e cancelar não existem nela, e quem vendeu ou capturou cada pokémon é
+removido da resposta.
 
 Para atualizar a tabela de tipos do repositório depois de uma mudança no jogo: `npm run sync-type-chart`, confira o
 diff e faça o commit.

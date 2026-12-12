@@ -1,11 +1,14 @@
 import { z } from 'zod';
-import { sheetToLine, sheetToText } from './format.ts';
+import { listingToLine, sheetToLine, sheetToText } from './format.ts';
+import type { Market } from './market.ts';
 import { STATS, TYPES, type Species } from './species.ts';
 import type { Wiki } from './wiki.ts';
 
 export interface ToolContext {
   wiki: Wiki;
   species: Species;
+  /** Only when the PokeIdle Deck bridge is enabled on this machine; never in the hosted version. */
+  market?: Market;
 }
 
 /** Transport-neutral result: the transport decides how to deliver it (text for the model, structured data for whoever wants it). */
@@ -24,6 +27,8 @@ export interface Tool<S extends z.ZodRawShape = z.ZodRawShape> {
   title: string;
   description: string;
   input: S;
+  /** Tools that read through the PokeIdle Deck are only offered when it is available. */
+  needsDeck?: boolean;
   run(args: z.infer<z.ZodObject<S>>, ctx: ToolContext): Promise<ToolResult>;
 }
 
@@ -128,6 +133,37 @@ export const TOOLS = [
         text: `${head}\n${r.sheets.map(sheetToLine).join('\n')}\n\n${catalogSource(r.version)}`,
         data: { version: r.version, total: r.total, species: r.sheets },
       };
+    },
+  }),
+  defineTool({
+    name: 'market_search',
+    title: 'Search the PokeIdle Market (live, through the PokeIdle Deck)',
+    description:
+      "Lists pokemon for sale right now on the PokeIdle Market, read through the PokeIdle Deck open on this machine. Read-only: it never buys or sells. Filters: name search, pokemon type, currency (gold or orb), grade (nota), potential (P1-P5), level, price range, shiny only. Each listing has price, grade, potential, level, IVs, quality, power, final stats, types and the species' PvP range and passive. The game allows one Market request every 5 seconds, so prefer precise filters over paging.",
+    needsDeck: true,
+    input: {
+      search: z.string().max(40).optional().describe('Part of the pokemon name, e.g. "Dragonite"'),
+      type: z.enum(TYPES).optional(),
+      currency: z.enum(['gold', 'orb', 'any']).default('any'),
+      order: z.enum(['cheapest', 'priciest', 'recent']).default('cheapest'),
+      minGrade: z.number().min(0).max(10).optional().describe('Minimum grade (nota), e.g. 3.5'),
+      maxGrade: z.number().min(0).max(10).optional(),
+      minPotential: z.number().int().min(1).max(5).optional(),
+      maxPotential: z.number().int().min(1).max(5).optional(),
+      minLevel: z.number().int().min(1).optional(),
+      maxLevel: z.number().int().min(1).optional(),
+      minPrice: z.number().int().min(0).optional(),
+      maxPrice: z.number().int().min(0).optional(),
+      shinyOnly: z.boolean().default(false),
+      page: z.number().int().min(1).max(50).default(1),
+    },
+    async run(filter, { market }) {
+      if (!market) return { isError: true, text: 'The Market needs the PokeIdle Deck bridge on this machine.' };
+      const r = await market.search(filter);
+      const head = `${r.total} listings match; page ${r.page} (${r.listings.length} shown, ${filter.order}).`;
+      const source = 'Source: PokeIdle Market, live, read through the PokeIdle Deck on this machine.';
+      if (!r.listings.length) return { text: `No listings match these filters. ${source}`, data: { ...r } };
+      return { text: `${head}\n${r.listings.map(listingToLine).join('\n')}\n\n${source}`, data: { ...r } };
     },
   }),
 ];
