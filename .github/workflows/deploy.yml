@@ -1,0 +1,67 @@
+name: Testes e deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Teste contra o pokeidle.io de verdade
+        run: ONLINE=1 node --test test/online.test.ts
+
+  deploy:
+    needs: testes
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+      - name: cdk deploy
+        run: npx cdk deploy PokeidleMcp --require-approval never --outputs-file cdk-outputs.json
+        env:
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+      - name: Confere que o endpoint responde
+        env:
+          TOKEN_PATH: /pokeidle-mcp/token
+        run: |
+          url=$(node -p "require('./cdk-outputs.json').PokeidleMcp.UrlBase")
+          token=$(aws ssm get-parameter --name "$TOKEN_PATH" --query Parameter.Value --output text)
+          echo "::add-mask::$token"
+          for i in 1 2 3 4 5; do
+            status=$(curl -s -o /tmp/resp.json -w '%{http_code}' "${url}mcp/${token}" \
+              -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+              -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+            [ "$status" = 200 ] && grep -q '"especie"' /tmp/resp.json && { echo "endpoint ok"; exit 0; }
+            sleep 5
+          done
+          echo "endpoint não respondeu (último status: $status)"; exit 1

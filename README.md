@@ -62,6 +62,27 @@ só aceita o Host `localhost`; atrás de um túnel, liste o domínio público em
 Precisa de um Node de verdade (Docker, VPS, Render, Fly, Railway…). Cloudflare Workers e parecidos não servem: o
 servidor importa o código do jogo baixado na hora, e esses ambientes só rodam código que veio no deploy.
 
+## Deploy na AWS (Lambda)
+
+O jeito hospedado é uma função Lambda com Function URL, criada pelo CDK em `infra/` e publicada pelo GitHub Actions
+a cada push na `main` (`.github/workflows/deploy.yml`). Fica dentro do free tier do Lambda.
+
+- **Endpoint:** `<UrlBase>/mcp/<token>`. O token mora no SSM (`/pokeidle-mcp/token`); qualquer outro caminho é 404.
+- **Teto de custo:** no máximo 2 execuções simultâneas; o excedente recebe 429 e não é cobrado.
+- **Disjuntor:** mais de 3000 chamadas em 5 minutos zera a concorrência da função (ela para de responder). Para
+  religar: `aws lambda put-function-concurrency --function-name <NomeDaFuncao> --reserved-concurrent-executions 2`.
+- **Aquecimento:** a cada 5 minutos a função é chamada para manter o jogo baixado e o catálogo montado.
+- **Avisos:** com a variável `ALERT_EMAIL` no repositório, o disjuntor e um orçamento de US$ 1/mês do Lambda mandam
+  e-mail (a inscrição precisa ser confirmada pelo link que chega).
+
+Preparação, uma vez por conta (perfil com permissão de admin):
+
+```sh
+aws ssm put-parameter --name /pokeidle-mcp/token --type String --value "$(openssl rand -hex 24)"
+npx cdk deploy PokeidleMcpGithub          # provedor OIDC do GitHub + role do pipeline
+gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn>
+```
+
 ## Como funciona
 
 1. Lê a versão do jogo em `pokeidle.io/app` (e relê a cada 10 minutos).

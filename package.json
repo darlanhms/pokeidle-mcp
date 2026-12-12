@@ -1,7 +1,7 @@
 {
   "name": "pokeidle-mcp",
   "version": "0.1.0",
-  "description": "Servidor MCP com os dados do PokeIdle lidos direto do código público do jogo",
+  "description": "Servidor MCP com os dados do PokeIdle lidos direto do c\u00f3digo p\u00fablico do jogo",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -14,7 +14,8 @@
     "stdio": "node src/transports/stdio.ts",
     "http": "node src/transports/http.ts",
     "test": "node --test 'test/**/*.test.ts'",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "cdk": "cdk"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -23,7 +24,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@aws-sdk/client-lambda": "^3.1189.0",
+    "@types/aws-lambda": "^8.10.165",
     "@types/node": "^26.6.12",
+    "aws-cdk": "^2.1150.0",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   }
 }
