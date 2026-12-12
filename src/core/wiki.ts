@@ -1,3 +1,4 @@
+import { AVISO_SEM_SERVIDOR, semDadosDoServidor, type DadosDoServidor, type FonteDadosDoServidor } from './dados-servidor.ts';
 import { garantirDom } from './dom.ts';
 import type { ModulosDoJogo } from './modulos-jogo.ts';
 
@@ -15,12 +16,16 @@ export interface Capitulo {
   titulo: string;
   grupo: string;
   texto: string;
+  /** Tem valores que dependem do servidor e não vieram. */
+  incompleto: boolean;
 }
 
 export interface WikiCompleta {
   versao: string;
   idioma: Idioma;
   capitulos: Capitulo[];
+  /** De onde vieram os valores do servidor, ou null se a wiki foi gerada sem eles. */
+  dadosDoServidor: string | null;
 }
 
 export interface Achado {
@@ -35,18 +40,21 @@ export const URL_WIKI = 'pokepedia.mjs';
 /** A Pokepédia do jogo: a mesma que o botão "copiar toda a wiki" gera, saída das regras em `shared/`. */
 export class Wiki {
   private readonly modulos: ModulosDoJogo;
+  private readonly servidor: FonteDadosDoServidor;
   private readonly prontas = new Map<string, Promise<WikiCompleta>>();
 
-  constructor(modulos: ModulosDoJogo) {
+  constructor(modulos: ModulosDoJogo, servidor: FonteDadosDoServidor = semDadosDoServidor) {
     this.modulos = modulos;
+    this.servidor = servidor;
   }
 
   async carregar(idioma: Idioma = 'pt'): Promise<WikiCompleta> {
     const versao = await this.modulos.versao();
-    const chave = `${versao}|${idioma}`;
+    const dados = await this.servidor.obter();
+    const chave = `${versao}|${idioma}|${dados?.em ?? 0}`;
     let pronta = this.prontas.get(chave);
     if (!pronta) {
-      pronta = this.montar(idioma);
+      pronta = this.montar(idioma, dados);
       this.prontas.set(chave, pronta);
       pronta.catch(() => this.prontas.delete(chave));
     }
@@ -81,12 +89,12 @@ export class Wiki {
     return { versao: wiki.versao, achados: achados.slice(0, limite) };
   }
 
-  private async montar(idioma: Idioma): Promise<WikiCompleta> {
+  private async montar(idioma: Idioma, dados: DadosDoServidor | null): Promise<WikiCompleta> {
     garantirDom();
     const { modulo, versao } = await this.modulos.importar<Pokepedia>(URL_WIKI);
-    // Sem o `estado` da conta logada, os trechos que dependem dela (texto da loja, bolas) saem genéricos.
-    const texto = modulo.wikiEmTexto(idioma, {});
-    return { versao, idioma, capitulos: fatiar(modulo, idioma, texto) };
+    const texto = modulo.wikiEmTexto(idioma, dados?.valores ?? {});
+    const capitulos = fatiar(modulo, idioma, texto).map((c) => marcarLacunas(c, dados));
+    return { versao, idioma, capitulos, dadosDoServidor: dados?.origem ?? null };
   }
 }
 
@@ -107,8 +115,23 @@ export function fatiar(modulo: Pick<Pokepedia, 'CAPITULOS' | 'tituloDoCapitulo' 
   return marcas.map(({ cap, titulo, inicio }, i) => {
     const fimBruto = i + 1 < marcas.length ? texto.lastIndexOf('## ', marcas[i + 1].inicio - 1) : texto.length;
     const corpo = texto.slice(inicio, fimBruto).replace(/\n# [^\n]*\s*$/, '').trim();
-    return { id: cap.id, titulo, grupo: modulo.tituloDoGrupo(cap.grupo, idioma), texto: corpo };
+    return { id: cap.id, titulo, grupo: modulo.tituloDoGrupo(cap.grupo, idioma), texto: corpo, incompleto: false };
   });
+}
+
+/**
+ * Sem os valores do servidor a wiki escreve `undefined`/`NaN` onde iria o número, e a tabela de tipos sai só com a
+ * diagonal (parece "tudo neutro"). As duas coisas enganariam quem lê, então viram "?" e um aviso.
+ */
+export function marcarLacunas(c: Capitulo, dados: DadosDoServidor | null): Capitulo {
+  let texto = c.texto.replace(/\b(?:undefined|NaN)\b/g, '?');
+  if (c.id === 'tipos' && !dados?.valores.tabelaTipos) {
+    texto = texto.replace(/(### [^\n]*tabela[^\n]*\n)[\s\S]*?(?=\n### |$)/i, (_, titulo: string) =>
+      `${titulo}\nA tabela de efetividade vem do servidor do jogo e não está disponível nesta consulta.\n`,
+    );
+  }
+  if (texto === c.texto) return c;
+  return { ...c, texto: `> ${AVISO_SEM_SERVIDOR}\n\n${texto}`, incompleto: true };
 }
 
 function normalizar(s: string): string {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fatiar } from '../src/core/wiki.ts';
+import { fatiar, marcarLacunas } from '../src/core/wiki.ts';
 
 const modulo = {
   CAPITULOS: [
@@ -45,4 +45,33 @@ test('recorta cada capítulo pelo título, sem levar o cabeçalho do grupo segui
 
 test('falha alto se a wiki mudar de formato e um capítulo sumir do texto', () => {
   assert.throws(() => fatiar(modulo, 'pt', texto.replace('## Passivas', '## Outra coisa')), /passivas/);
+});
+
+const capTipos = {
+  id: 'tipos',
+  titulo: 'Tipos',
+  grupo: 'Luta',
+  incompleto: false,
+  texto: 'Na hunt é ×undefined.\n\n### A tabela completa\n\n| NOR | FOG |\n| --- | --- |\n\n### Depois\n\nFim.',
+};
+
+test('sem dados do servidor, troca undefined por ? e esconde a tabela de tipos vazia', () => {
+  const c = marcarLacunas(capTipos, null);
+  assert.equal(c.incompleto, true);
+  assert.match(c.texto, /^> /);
+  assert.match(c.texto, /Na hunt é ×\?\./);
+  assert.doesNotMatch(c.texto, /\| NOR/);
+  assert.match(c.texto, /### Depois\n\nFim\./);
+});
+
+test('com a tabela de tipos do servidor, a tabela fica', () => {
+  const dados = { origem: 'teste', em: 1, valores: { tabelaTipos: { FIRE: { GRASS: 2 } } } };
+  const c = marcarLacunas({ ...capTipos, texto: capTipos.texto.replace('undefined', '1,5') }, dados);
+  assert.equal(c.incompleto, false);
+  assert.match(c.texto, /\| NOR/);
+});
+
+test('capítulo sem lacunas sai igual', () => {
+  const c = { id: 'pvp', titulo: 'PvP', grupo: 'Luta', incompleto: false, texto: 'Até 5 pokemon.' };
+  assert.equal(marcarLacunas(c, null), c);
 });

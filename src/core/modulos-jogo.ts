@@ -60,11 +60,30 @@ export class ModulosDoJogo {
   }
 
   async json<T = unknown>(caminho: string): Promise<{ dados: T; versao: string }> {
+    const { texto, versao } = await this.arquivo(caminho);
+    return { dados: JSON.parse(texto) as T, versao };
+  }
+
+  /** Um arquivo qualquer do site, guardado no cache da versão. */
+  async arquivo(caminho: string): Promise<{ texto: string; versao: string }> {
     const versao = await this.versao();
     const url = new URL(caminho, this.base).href;
     const arquivo = this.arquivoDe(url, join(this.pastaCache, versao));
     if (!(await existe(arquivo))) await gravar(arquivo, await this.texto(url));
-    return { dados: JSON.parse(await readFile(arquivo, 'utf8')) as T, versao };
+    return { texto: await readFile(arquivo, 'utf8'), versao };
+  }
+
+  /**
+   * Importa um módulo escrito aqui como se estivesse publicado em `caminho` no site: os imports dele resolvem
+   * contra o site e são baixados como os de qualquer outro módulo.
+   */
+  async importarGerado<T = Record<string, unknown>>(caminho: string, fonte: string): Promise<T> {
+    const versao = await this.versao();
+    const pasta = join(this.pastaCache, versao);
+    const url = new URL(caminho, this.base).href;
+    const filhos = await this.gravarModulo(url, pasta, fonte);
+    await Promise.all(filhos.map((f) => this.baixarGrafo(f, pasta)));
+    return (await import(pathToFileURL(this.arquivoDe(url, pasta)).href)) as T;
   }
 
   private arquivoDe(url: string, pasta: string): string {
@@ -97,8 +116,8 @@ export class ModulosDoJogo {
     await gravar(marca, [...vistos].join('\n'));
   }
 
-  private async gravarModulo(url: string, pasta: string): Promise<string[]> {
-    const fonte = await this.texto(url);
+  private async gravarModulo(url: string, pasta: string, fonteDada?: string): Promise<string[]> {
+    const fonte = fonteDada ?? (await this.texto(url));
     const arquivo = this.arquivoDe(url, pasta);
     const origem = new URL(this.base).origin;
     const filhos: string[] = [];
