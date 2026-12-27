@@ -6,14 +6,27 @@ assistente de IA que fale MCP (Claude, ChatGPT, Cursor, VS Code, Gemini CLI…).
 Os dados não são copiados para cá. Ele lê o **código público do próprio jogo** (a Pokepédia em `pokepedia.mjs`, as
 regras em `shared/*.mjs` e o catálogo em `assets/creatures*.json`), então acompanha cada atualização do jogo sozinho.
 
+> [!IMPORTANT]
+> **Projeto arquivado (27/12/2026).** Os [Termos do PokeIdle](https://pokeidle.io/termos) passaram a proibir, desde
+> 27/12/2026, qualquer automação de fora do jogo que "jogue, clique, negocie ou mande comandos no lugar da pessoa",
+> citando também inteligência artificial (seção 5, "Automação"). Por isso:
+>
+> - a busca no Mercado ao vivo (`market_search`), que pedia a listagem do Mercado pela conta aberta no PokeIdle Deck,
+>   foi **removida** na versão 0.2.0;
+> - o projeto não recebe mais atualizações.
+>
+> O que sobrou só lê dados públicos do jogo (wiki, espécies, tabela de tipos) e as regras que o servidor já mandou
+> para a sua conta, sem enviar nenhum comando ao jogo. Ele continua funcionando enquanto o código do jogo não mudar
+> de formato, mas não recebe mais correções.
+
 ## Instalar no Claude Desktop (recomendado)
 
 1. Baixe [`pokeidle-mcp-plugin.zip`](https://github.com/darlanhms/pokeidle-mcp/releases/latest/download/pokeidle-mcp-plugin.zip).
 2. No Claude Desktop, abra **Configurações → Plugins → Enviar um plugin**, escolha o arquivo e confirme. Não precisa
    instalar mais nada. Em versões antigas do Claude Desktop, que ainda têm **Configurações → Extensões**, instale o
    [`pokeidle-mcp.mcpb`](https://github.com/darlanhms/pokeidle-mcp/releases/latest/download/pokeidle-mcp.mcpb) por lá.
-3. Se você usa o [PokeIdle Deck](https://github.com/darlanhms/pokeidleDeck), reabra o deck e entre no jogo: a busca no
-   Mercado ao vivo (`market_search`) passa a funcionar.
+3. Se você usa o [PokeIdle Deck](https://github.com/darlanhms/pokeidleDeck), reabra o deck e entre no jogo: as regras
+   que o servidor manda para a sua conta (chance de shiny, tamanho da equipe, hunts) passam a aparecer.
 
 A opção "Connect to the PokeIdle Deck", nas configurações da extensão, vem ligada. Desligada, a extensão não mexe no
 deck.
@@ -49,7 +62,6 @@ O código é aberto e dá para conferir o que ele acessa: veja [Segurança](#seg
 | `wiki_search` | Procura um termo na wiki inteira e devolve trechos |
 | `species` | Ficha de um pokémon: tipos, stats, evoluções e megas, alcance e passiva no PvP, nível de hunt, loot, golpes |
 | `species_search` | Lista espécies por tipo, alcance, passiva ou nome, ordenadas por um stat, pelo total ou pelo nível de hunt |
-| `market_search` | **Só local, com o PokeIdle Deck.** Pokémon à venda agora no Mercado, com preço, nota, potência, nível, IVs, poder e o alcance/passiva da espécie no PvP. Filtra por nome, tipo, moeda, nota, potência, nível, preço e shiny |
 
 Todas são só de leitura, e toda resposta diz de onde veio e de qual versão do jogo.
 
@@ -101,8 +113,7 @@ parecidos não servem, porque só rodam código que veio no deploy.
 ## Com o PokeIdle Deck (só local)
 
 O MCP local pode ler do [PokeIdle Deck](https://github.com/darlanhms/pokeidleDeck) aberto na mesma máquina as regras
-que o servidor manda para a sua conta logada e o **Mercado ao vivo** (`market_search`). Nada disso existe na URL
-pública.
+que o servidor manda para a sua conta logada. Nada disso existe na URL pública.
 
 1. Ligue a ponte: a extensão do Claude Desktop faz isso sozinha (opção "Connect to the PokeIdle Deck"); rodando pelo
    código, use `npm run enable-deck-bridge`. Os dois criam o arquivo `mcp-bridge.json` na pasta de dados do deck, com
@@ -111,10 +122,8 @@ pública.
 3. Pronto: o MCP local acha o deck sozinho.
 
 A ponte do deck só escuta em `127.0.0.1`, só responde `GET` com o token e recusa pedidos vindos de páginas da web.
-Ela entrega uma lista fixa de campos de regra do jogo (nick, ouro, itens, equipe e chat ficam de fora) e, para o
-Mercado, manda pela conta aberta no deck só o mesmo pedido de listagem que a tela do Mercado manda, no máximo um a cada
-5 segundos, como o jogo. Comprar, vender e cancelar não existem nela, e quem vendeu ou capturou cada pokémon é
-removido da resposta.
+Ela entrega uma lista fixa de campos de regra do jogo (nick, ouro, itens, equipe e chat ficam de fora) e não manda
+nenhum comando ao jogo.
 
 Para atualizar a tabela de tipos do repositório depois de uma mudança no jogo: `npm run sync-type-chart`, confira o
 diff e faça o commit.

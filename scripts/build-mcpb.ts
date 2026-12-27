@@ -36,9 +36,9 @@ const manifest = {
   name: 'pokeidle-mcp',
   display_name: 'PokeIdle',
   version: pkg.version,
-  description: 'PokeIdle wiki, species and, with the PokeIdle Deck open, the live Market. Read-only.',
+  description: 'PokeIdle wiki, species and type chart, read from the game\'s public code. Read-only. Archived project.',
   long_description:
-    'Reads the PokeIdle wiki, species sheets (types, stats, moves, PvP range and passive) and type chart straight from the game\'s public code, so it follows every game update. With the PokeIdle Deck open on this computer it also searches the live Market. It never logs in, never buys or sells, and only talks to pokeidle.io and the deck on 127.0.0.1. Source: https://github.com/darlanhms/pokeidle-mcp',
+    'Reads the PokeIdle wiki, species sheets (types, stats, moves, PvP range and passive) and type chart straight from the game\'s public code, so it follows every game update. With the PokeIdle Deck open on this computer it also reads the game rules the server sends to your account. It never logs in, never sends game commands, and only talks to pokeidle.io and the deck on 127.0.0.1. Source: https://github.com/darlanhms/pokeidle-mcp',
   author: { name: 'Darlan H.', url: 'https://github.com/darlanhms' },
   repository: { type: 'git', url: 'https://github.com/darlanhms/pokeidle-mcp' },
   homepage: 'https://github.com/darlanhms/pokeidle-mcp',
@@ -58,7 +58,7 @@ const manifest = {
       type: 'boolean',
       title: 'Connect to the PokeIdle Deck',
       description:
-        'Turns on the PokeIdle Deck local bridge on this computer (restart the deck afterwards). It lets this extension read the live Market and the game rules from your logged-in account. Read-only, local only.',
+        'Turns on the PokeIdle Deck local bridge on this computer (restart the deck afterwards). It lets this extension read the game rules the server sends to your logged-in account. Read-only, local only.',
       default: true,
       required: false,
     },
@@ -69,9 +69,8 @@ const manifest = {
     { name: 'wiki_search', description: 'Searches the official PokeIdle wiki' },
     { name: 'species', description: 'Full sheet of a pokemon in PokeIdle' },
     { name: 'species_search', description: 'Finds PokeIdle species by type, PvP range, passive or stats' },
-    { name: 'market_search', description: 'Live PokeIdle Market listings, through the PokeIdle Deck' },
   ],
-  keywords: ['pokeidle', 'pokemon', 'game', 'wiki', 'market'],
+  keywords: ['pokeidle', 'pokemon', 'game', 'wiki'],
   compatibility: { platforms: ['darwin', 'win32'], runtimes: { node: '>=20.0.0' } },
 };
 await writeFile(`${stage}manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);

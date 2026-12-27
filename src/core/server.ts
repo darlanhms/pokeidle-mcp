@@ -3,7 +3,6 @@ import pkg from '../../package.json' with { type: 'json' };
 import { DeckBridge, DeckServerData, readBridgeConfig } from './deck.ts';
 import { GameModules } from './game-modules.ts';
 import { installNetworkGuard } from './game-site.ts';
-import { Market } from './market.ts';
 import { firstAvailable, repositoryTypeChart, ServerDataFile, type ServerDataSource } from './server-data.ts';
 import { Species } from './species.ts';
 import { TOOLS, type Tool, type ToolContext } from './tools.ts';
@@ -31,7 +30,7 @@ export function defaultServerData(deck?: DeckBridge | null): ServerDataSource {
 export function createContext({ modules = new GameModules(), deck, serverData = defaultServerData(deck) }: ContextOptions = {}): ToolContext {
   installNetworkGuard();
   const species = new Species(modules, serverData);
-  return { wiki: new Wiki(modules, serverData), species, market: deck ? new Market(deck, species) : undefined };
+  return { wiki: new Wiki(modules, serverData), species };
 }
 
 /** For the local transports: the deck bridge, when the user enabled it on this machine. */
@@ -44,7 +43,6 @@ export async function localDeck(): Promise<DeckBridge | null> {
 export function createServer(ctx: ToolContext = createContext()): McpServer {
   const server = new McpServer({ name: 'pokeidle', version: pkg.version });
   for (const tool of TOOLS as Tool[]) {
-    if (tool.needsDeck && !ctx.market) continue;
     server.registerTool(
       tool.name,
       {
